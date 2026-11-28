@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Thông tin phiên bản cập nhật ứng dụng (cho phép đọc công khai để kiểm tra OTA ngay cả ở màn hình Login)
+    match /system_config/{docId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    // Thông tin tài khoản PT
+    match /users/{ptId} {
+      allow read, write: if request.auth != null && request.auth.uid == ptId;
+    }
+
+    // PT chỉ có quyền đọc/ghi học viên của chính mình
+    match /clients/{clientId} {
+      allow read, write: if request.auth != null && request.auth.uid == resource.data.ptId;
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.ptId;
+
+      match /{subcollection}/{docId} {
+        allow read, write: if request.auth != null;
+      }
+    }
+    
+    // Thư viện bài tập dùng chung cho mọi PT đã xác thực
+    match /exercise_library/{exerciseId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null;
+    }
+  }
+}

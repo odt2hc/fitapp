@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "56014625491",
+    "project_id": "olympicday",
+    "storage_bucket": "olympicday.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:56014625491:android:6d475cfc800d74edf99226",
+        "android_client_info": {
+          "package_name": "com.fitapp.fitapp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "56014625491-2jnv5kvcjnb910dduucsoskmjqm34f93.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.fitapp.fitapp",
+            "certificate_hash": "a3b56926eec89c75da2abb5c84b675b6475fa1b8"
+          }
+        },
+        {
+          "client_id": "56014625491-vhvbfo1da5cn5eqcgjjrttmt52lpmdn5.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBh_TFf6yPpzD1-tML8lXxfss9-Ecwg_9g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "56014625491-vhvbfo1da5cn5eqcgjjrttmt52lpmdn5.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

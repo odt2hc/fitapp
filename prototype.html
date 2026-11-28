@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>FitApp PT - Prototype Tương Tác</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Teko:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #0F1115;
+      --bg-card: #1A1D24;
+      --bg-elevated: #242832;
+      --bg-input: #262A34;
+      --accent-neon: #CCFF00;
+      --accent-cyan: #00E5FF;
+      --status-success: #10B981;
+      --status-warning: #FF5722;
+      --text-main: #FFFFFF;
+      --text-muted: #9CA3AF;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      background: #050608;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-main);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px 0;
+    }
+
+    /* Mobile Container Frame */
+    .mobile-frame {
+      width: 100%;
+      max-width: 412px;
+      height: 890px;
+      background: var(--bg-primary);
+      border-radius: 40px;
+      border: 8px solid #20232B;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.1);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Dynamic Island / Notch */
+    .notch {
+      width: 120px;
+      height: 24px;
+      background: #20232B;
+      border-radius: 0 0 16px 16px;
+      margin: 0 auto 4px auto;
+      z-index: 100;
+    }
+
+    /* Scrollable Content */
+    .app-screen {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 16px 80px 16px;
+      position: relative;
+      scrollbar-width: none;
+      display: none;
+    }
+    .app-screen.active {
+      display: block;
+      animation: fadeIn 0.2s ease;
+    }
+    .app-screen::-webkit-scrollbar { display: none; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    /* Header */
+    .app-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 14px;
+    }
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .btn-back {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--text-main);
+    }
+    .header-title h1 {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      text-transform: uppercase;
+    }
+    .header-title p {
+      font-size: 12px;
+      color: var(--accent-neon);
+      font-weight: 600;
+    }
+
+    /* Week Tabs */
+    .week-tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 12px;
+      margin-bottom: 8px;
+      scrollbar-width: none;
+    }
+    .week-tabs::-webkit-scrollbar { display: none; }
+    .week-pill {
+      flex-shrink: 0;
+      padding: 10px 18px;
+      border-radius: 12px;
+      background: var(--bg-card);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      border: 1px solid var(--border-subtle);
+      transition: all 0.2s ease;
+    }
+    .week-pill.active {
+      background: var(--accent-neon);
+      color: #000;
+      border-color: var(--accent-neon);
+    }
+
+    /* Target Volume Banner */
+    .volume-banner {
+      background: linear-gradient(135deg, #1A1D24 0%, #15181F 100%);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .volume-banner .subtitle {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+    .volume-banner .title {
+      font-size: 18px;
+      font-weight: 800;
+      margin-top: 4px;
+    }
+    .target-badge {
+      background: rgba(0, 229, 255, 0.12);
+      border: 1px solid rgba(0, 229, 255, 0.3);
+      color: var(--accent-cyan);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 20px;
+    }
+
+    /* Session Card */
+    .session-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 14px;
+      transition: transform 0.15s ease;
+    }
+    .session-card:active { transform: scale(0.99); }
+    .session-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .day-tag {
+      background: rgba(204, 255, 0, 0.15);
+      color: var(--accent-neon);
+      font-size: 12px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 8px;
+    }
+    .session-title {
+      font-size: 16px;
+      font-weight: 800;
+      margin-left: 8px;
+    }
+    .status-pill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+    .status-pill.done {
+      background: rgba(16, 185, 129, 0.2);
+      color: var(--status-success);
+    }
+
+    /* Exercise Pills */
+    .exercise-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .ex-pill {
+      background: var(--bg-elevated);
+      color: #E2E8F0;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    /* Card Footer & Action */
+    .session-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .stats-info {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .stats-info strong {
+      color: var(--text-main);
+    }
+    .btn-start-workout {
+      background: var(--accent-neon);
+      color: #000;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 10px 18px;
+      border-radius: 12px;
+      border: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      transition: all 0.2s;
+    }
+
+    /* BOTTOM NAV BAR */
+    .bottom-nav {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 68px;
+      background: #14171E;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      padding-bottom: 8px;
+      z-index: 50;
+    }
+    .nav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      color: var(--text-muted);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .nav-item.active {
+      color: var(--accent-neon);
+    }
+    .nav-item svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    /* INBODY DASHBOARD SPECIFIC STYLES */
+    .inbody-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .inbody-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 14px;
+    }
+    .inbody-card .label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .inbody-card .val {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+    }
+    .inbody-card .subtext {
+      font-size: 11px;
+      margin-top: 4px;
+      font-weight: 600;
+    }
+
+    /* Chart Simulation Card */
+    .chart-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .chart-title {
+      font-size: 14px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .chart-tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--bg-elevated);
+      padding: 2px;
+      border-radius: 8px;
+    }
+    .chart-tab {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 6px;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .chart-tab.active {
+      background: var(--accent-cyan);
+      color: #000;
+    }
+    .chart-visual {
+      height: 120px;
+      display: flex;
+      align-items: flex-end;
+      gap: 16px;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .bar-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .bar-fill {
+      width: 100%;
+      background: linear-gradient(180deg, var(--accent-cyan) 0%, rgba(0, 229, 255, 0.2) 100%);
+      border-radius: 6px 6px 0 0;
+      transition: height 0.3s;
+    }
+    .bar-date {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    /* Scan InBody Action Button */
+    .btn-scan-inbody {
+      background: linear-gradient(135deg, #00E5FF 0%, #0099FF 100%);
+      color: #000;
+      font-size: 14px;
+      font-weight: 800;
+      padding: 14px 18px;
+      border-radius: 16px;
+      border: none;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      margin-bottom: 12px;
+      box-shadow: 0 4px 20px rgba(0, 229, 255, 0.3);
+    }
+
+    /* CAMERA SCANNER MODAL */
+    .scanner-modal {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: #000;
+      z-index: 200;
+      display: none;
+      flex-direction: column;
+      padding: 16px;
+    }
+    .scanner-modal.show { display: flex; animation: fadeIn 0.2s; }
+    .camera-viewfinder {
+      flex: 1;
+      border: 2px dashed var(--accent-cyan);
+      border-radius: 20px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: #0B0E14;
+      margin: 14px 0;
+    }
+    .laser-line {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: var(--accent-neon);
+      box-shadow: 0 0 15px var(--accent-neon);
+      animation: scanLaser 2s infinite ease-in-out;
+    }
+    @keyframes scanLaser {
+      0% { top: 5%; }
+      50% { top: 90%; }
+      100% { top: 5%; }
+    }
+    .inbody-preview-img {
+      width: 80%;
+      opacity: 0.85;
+      border-radius: 10px;
+      filter: contrast(1.1);
+    }
+    .ocr-result-sheet {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 16px;
+      display: none;
+    }
+
+    /* ACTIVE WORKOUT SCREEN OVERLAY */
+    .active-workout-screen {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: var(--bg-primary);
+      z-index: 90;
+      display: none;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 16px 16px 20px 16px;
+    }
+    .active-workout-screen.show { display: flex; animation: slideUp 0.25s ease-out; }
+    @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+    /* Timer Strip */
+    .timer-strip {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .workout-clock { font-size: 20px; font-weight: 800; }
+    .rest-pill {
+      background: var(--bg-elevated);
+      color: var(--accent-cyan);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+
+    /* Set Table */
+    .active-ex-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .active-ex-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .active-ex-name { font-size: 16px; font-weight: 800; }
+    .muscle-badge {
+      background: rgba(204, 255, 0, 0.15);
+      color: var(--accent-neon);
+      font-size: 10px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 6px;
+      text-transform: uppercase;
+    }
+    .set-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+    .set-table th { font-size: 10px; color: var(--text-muted); text-align: center; padding-bottom: 8px; font-weight: 700; }
+    .set-table td { padding: 4px; text-align: center; }
+    .ghost-val { font-size: 11px; color: #64748B; font-weight: 600; }
+    .input-box {
+      width: 52px; height: 36px; background: var(--bg-input); border: 1px solid var(--border-subtle);
+      border-radius: 8px; color: #fff; font-weight: 800; text-align: center; font-size: 14px;
+    }
+    .rpe-select {
+      background: var(--bg-input); color: var(--accent-neon); border: 1px solid var(--border-subtle);
+      border-radius: 8px; height: 36px; font-weight: 800; font-size: 12px; text-align: center;
+    }
+    .check-set-btn {
+      width: 36px; height: 36px; border-radius: 8px; background: rgba(255, 255, 255, 0.08);
+      border: none; color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .check-set-btn.done { background: var(--status-success); color: #000; }
+
+    .btn-finish-workout {
+      background: var(--accent-neon); color: #000; font-size: 15px; font-weight: 800; padding: 16px;
+      border-radius: 14px; border: none; width: 100%; cursor: pointer; margin-top: 10px;
+      text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 4px 20px rgba(204, 255, 0, 0.35);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="mobile-frame">
+    <!-- Top Notch -->
+    <div class="notch"></div>
+
+    <!-- TAB 1: GIÁO ÁN TẬP (SCHEDULE SCREEN) -->
+    <div class="app-screen active" id="tabSchedule">
+      <!-- Header -->
+      <div class="app-header">
+        <div class="header-left">
+          <div class="btn-back">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7"/></svg>
+          </div>
+          <div class="header-title">
+            <h1>Tuna mỡ - GIÁO ÁN TẬP</h1>
+            <p>Phase 3: Hypertrophy & Strength (8 Tuần)</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Horizontal Week Tabs -->
+      <div class="week-tabs">
+        <div class="week-pill">Tuần 1</div>
+        <div class="week-pill">Tuần 2</div>
+        <div class="week-pill">Tuần 3</div>
+        <div class="week-pill">Tuần 4</div>
+        <div class="week-pill active">Tuần 5</div>
+        <div class="week-pill">+ Tuần 6</div>
+      </div>
+
+      <!-- Target Banner -->
+      <div class="volume-banner">
+        <div>
+          <div class="subtitle">LỊCH TRÌNH TUẦN 5</div>
+          <div class="title">3 Buổi tập / Tuần</div>
+        </div>
+        <div class="target-badge">Mục tiêu: 24 sets</div>
+      </div>
+
+      <!-- Session 1: Buổi 1 (Chân) -->
+      <div class="session-card">
+        <div class="session-header">
+          <div style="display: flex; align-items: center;">
+            <span class="day-tag">T2</span>
+            <span class="session-title">Buổi 1</span>
+          </div>
+          <span class="status-pill" id="statusS1">CHƯA TẬP</span>
+        </div>
+        <div class="exercise-pills">
+          <span class="ex-pill">HB ATG Squat (3s)</span>
+          <span class="ex-pill">Romanian Deadlift (RDL) (2s)</span>
+          <span class="ex-pill">Leg Extension (2s)</span>
+        </div>
+        <div class="session-footer">
+          <div class="stats-info">TỔNG BÀI / SETS<br><strong>3 bài • 7 sets</strong></div>
+          <button class="btn-start-workout" onclick="openActiveWorkout('Buổi 1 (Thứ 2 - Chân)')">
+            <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            VÀO TẬP NGAY
+          </button>
+        </div>
+      </div>
+
+      <!-- Session 2: Buổi 2 (Ngực & Tay) -->
+      <div class="session-card">
+        <div class="session-header">
+          <div style="display: flex; align-items: center;">
+            <span class="day-tag" style="color: var(--accent-cyan); background: rgba(0, 229, 255, 0.15);">T4</span>
+            <span class="session-title">Buổi 2</span>
+          </div>
+          <span class="status-pill">CHƯA TẬP</span>
+        </div>
+        <div class="exercise-pills">
+          <span class="ex-pill">Barbell Bench Press (3s)</span>
+          <span class="ex-pill">DB Incline Bench Press (2s)</span>
+          <span class="ex-pill">Triceps Pushdown (2s)</span>
+        </div>
+        <div class="session-footer">
+          <div class="stats-info">TỔNG BÀI / SETS<br><strong>3 bài • 7 sets</strong></div>
+          <button class="btn-start-workout" onclick="openActiveWorkout('Buổi 2 (Thứ 4 - Ngực & Tay)')">
+            <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            VÀO TẬP NGAY
+          </button>
+        </div>
+      </div>
+
+      <!-- Session 3: Buổi 3 (Lưng) -->
+      <div class="session-card">
+        <div class="session-header">
+          <div style="display: flex; align-items: center;">
+            <span class="day-tag" style="color: #F59E0B; background: rgba(245, 158, 11, 0.15);">T6</span>
+            <span class="session-title">Buổi 3</span>
+          </div>
+          <span class="status-pill">CHƯA TẬP</span>
+        </div>
+        <div class="exercise-pills">
+          <span class="ex-pill">Conventional Deadlift (3s)</span>
+          <span class="ex-pill">Lat Pulldown (3s)</span>
+          <span class="ex-pill">Pendlay Row (2s)</span>
+        </div>
+        <div class="session-footer">
+          <div class="stats-info">TỔNG BÀI / SETS<br><strong>3 bài • 8 sets</strong></div>
+          <button class="btn-start-workout" onclick="openActiveWorkout('Buổi 3 (Thứ 6 - Lưng)')">
+            <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            VÀO TẬP NGAY
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: INBODY THỰC TẾ & AI SCANNER -->
+    <div class="app-screen" id="tabInbody">
+      <!-- Header -->
+      <div class="app-header">
+        <div class="header-left">
+          <div class="btn-back">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7"/></svg>
+          </div>
+          <div class="header-title">
+            <h1>Tuna mỡ</h1>
+            <p style="color: var(--accent-cyan);">Nam • 32t • 168cm • Tăng cân</p>
+          </div>
+        </div>
+        <div style="font-size: 11px; font-weight: 800; background: rgba(0, 229, 255, 0.15); color: var(--accent-cyan); padding: 5px 10px; border-radius: 8px;">
+          INBODY 270
+        </div>
+      </div>
+
+      <!-- Action Button: Quét Phiếu AI -->
+      <button class="btn-scan-inbody" onclick="openScanner()">
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        QUÉT PHIẾU INBODY BẰNG AI
+      </button>
+
+      <!-- 4 Metric Cards with REAL DATA from InBody 270 -->
+      <div class="inbody-grid">
+        <!-- Cân nặng -->
+        <div class="inbody-card">
+          <div class="label">Cân nặng hiện tại</div>
+          <div class="val" style="color: var(--accent-cyan);" id="dispWeight">60.5 kg</div>
+          <div class="subtext" style="color: var(--status-success);">Mục tiêu: 62.1 kg (+1.6k)</div>
+        </div>
+
+        <!-- Khối lượng Cơ Xương SMM -->
+        <div class="inbody-card">
+          <div class="label">Khối lượng cơ (SMM)</div>
+          <div class="val" style="color: var(--accent-neon);" id="dispSmm">29.3 kg</div>
+          <div class="subtext" style="color: var(--text-muted);">Cơ nạc: Chuẩn cao</div>
+        </div>
+
+        <!-- % Mỡ PBF -->
+        <div class="inbody-card">
+          <div class="label">Tỷ lệ mỡ (Body Fat)</div>
+          <div class="val" style="color: #FF5722;" id="dispPbf">14.9%</div>
+          <div class="subtext" style="color: var(--status-success);">Mỡ nội tạng: Cấp 3</div>
+        </div>
+
+        <!-- BMR & TDEE -->
+        <div class="inbody-card">
+          <div class="label">BMR / TDEE</div>
+          <div class="val" style="color: #FACC15;" id="dispBmr">1482 kcal</div>
+          <div class="subtext" style="color: var(--text-muted);">TDEE: 2297 kcal (1.55x)</div>
+        </div>
+      </div>
+
+      <!-- InBody Score & Muscle Distribution Banner -->
+      <div class="volume-banner" style="margin-bottom: 14px;">
+        <div>
+          <div class="subtitle">ĐIỂM INBODY SCORE</div>
+          <div class="title" style="color: var(--accent-neon);">78 / 100 Điểm</div>
+          <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Thể hình săn chắc, cơ nạc phát triển tốt</div>
+        </div>
+        <div class="target-badge" style="background: rgba(204, 255, 0, 0.15); border-color: var(--accent-neon); color: var(--accent-neon);">
+          Cần +1.3kg Cơ
+        </div>
+      </div>
+
+      <!-- Segmental Lean Breakdown -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <div class="chart-title">Phân Bố Cơ Từng Phần</div>
+          <span style="font-size: 11px; color: var(--status-success); font-weight: 700;">Đều 2 bên (102%)</span>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px;">
+          <div style="background: var(--bg-elevated); padding: 8px 12px; border-radius: 8px;">
+            <div style="color: var(--text-muted); font-size: 10px;">TAY PHẢI / TRÁI</div>
+            <strong style="color: #fff;">2.94 kg / 2.94 kg</strong>
+          </div>
+          <div style="background: var(--bg-elevated); padding: 8px 12px; border-radius: 8px;">
+            <div style="color: var(--text-muted); font-size: 10px;">THÂN TRÊN (TRUNK)</div>
+            <strong style="color: var(--accent-cyan);">24.0 kg (104.3%)</strong>
+          </div>
+          <div style="background: var(--bg-elevated); padding: 8px 12px; border-radius: 8px;">
+            <div style="color: var(--text-muted); font-size: 10px;">CHÂN PHẢI</div>
+            <strong style="color: #fff;">8.03 kg (100.3%)</strong>
+          </div>
+          <div style="background: var(--bg-elevated); padding: 8px 12px; border-radius: 8px;">
+            <div style="color: var(--text-muted); font-size: 10px;">CHÂN TRÁI</div>
+            <strong style="color: var(--accent-neon);">8.19 kg (102.4%)</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tiến độ Thể Trạng Chart -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <div class="chart-title">Tiến Độ Cân Nặng (KG)</div>
+          <div class="chart-tabs">
+            <span class="chart-tab active">Cân nặng</span>
+            <span class="chart-tab">% Mỡ</span>
+          </div>
+        </div>
+        <div class="chart-visual">
+          <div class="bar-item">
+            <span style="font-size: 11px; font-weight: 700;">55k</span>
+            <div class="bar-fill" style="height: 60px;"></div>
+            <span class="bar-date">T10/25</span>
+          </div>
+          <div class="bar-item">
+            <span style="font-size: 11px; font-weight: 700;">58k</span>
+            <div class="bar-fill" style="height: 75px;"></div>
+            <span class="bar-date">T05/26</span>
+          </div>
+          <div class="bar-item">
+            <span style="font-size: 11px; font-weight: 700; color: var(--accent-neon);">60.5k</span>
+            <div class="bar-fill" style="height: 95px; background: var(--accent-neon);"></div>
+            <span class="bar-date" style="color: var(--accent-neon);">07/11 (Hiện tại)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: TIẾN ĐỘ SỨC MẠNH (1RM PROGRESSION) -->
+    <div class="app-screen" id="tabStrength">
+      <div class="app-header">
+        <div class="header-left">
+          <div class="btn-back"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7"/></svg></div>
+          <div class="header-title">
+            <h1>Tuna mỡ - TIẾN TRÌNH SỨC MẠNH</h1>
+            <p>Tương quan Tập luyện vs Cơ bắp</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Insight Card -->
+      <div class="volume-banner" style="background: linear-gradient(135deg, #1C2331 0%, #151922 100%);">
+        <div>
+          <div class="subtitle" style="color: var(--accent-neon);">ĐÁNH GIÁ SỨC MẠNH</div>
+          <div class="title">Deadlift: +110% Sức Kéo!</div>
+          <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
+            Tăng từ 40kg -> 100kg. Giúp cơ đùi sau & lưng dưới đạt mốc 8.19kg trên InBody.
+          </div>
+        </div>
+      </div>
+
+      <!-- Progression Cards -->
+      <div class="session-card">
+        <div class="session-header">
+          <strong style="font-size: 15px; color: var(--accent-cyan);">Deadlift (Conventional & Block)</strong>
+          <span class="day-tag">+55 kg</span>
+        </div>
+        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;">
+          Tuần 1: 50kg • Tuần 4: 70kg • Tuần 7: 90kg • <strong>Hiện tại: 105kg</strong>
+        </div>
+        <div style="height: 6px; background: rgba(255,255,255,0.1); border-radius: 4px; overflow: hidden;">
+          <div style="width: 85%; height: 100%; background: var(--accent-cyan);"></div>
+        </div>
+      </div>
+
+      <div class="session-card">
+        <div class="session-header">
+          <strong style="font-size: 15px; color: var(--accent-neon);">Squat (ATG & Front Squat)</strong>
+          <span class="day-tag">+40 kg</span>
+        </div>
+        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;">
+          Tuần 1: 30kg • Tuần 3: 50kg • Tuần 5: 70kg • <strong>Front Squat: 65kg</strong>
+        </div>
+        <div style="height: 6px; background: rgba(255,255,255,0.1); border-radius: 4px; overflow: hidden;">
+          <div style="width: 75%; height: 100%; background: var(--accent-neon);"></div>
+        </div>
+      </div>
+
+      <div class="session-card">
+        <div class="session-header">
+          <strong style="font-size: 15px; color: #F59E0B;">Barbell Bench Press</strong>
+          <span class="day-tag" style="background: rgba(245, 158, 11, 0.2); color: #F59E0B;">+20 kg</span>
+        </div>
+        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;">
+          Tuần 1: 35kg • Tuần 4: 55kg • <strong>Incline DB: 22.5kg / bên</strong>
+        </div>
+        <div style="height: 6px; background: rgba(255,255,255,0.1); border-radius: 4px; overflow: hidden;">
+          <div style="width: 60%; height: 100%; background: #F59E0B;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ACTIVE WORKOUT SCREEN OVERLAY -->
+    <div class="active-workout-screen" id="activeScreen">
+      <div class="app-header">
+        <div class="btn-back" onclick="closeActiveWorkout()">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7"/></svg>
+        </div>
+        <div class="header-title">
+          <h1 id="activeWorkoutTitle">BUỔI 1: CHÂN</h1>
+          <p>Tuna mỡ • Tuần 5</p>
+        </div>
+      </div>
+
+      <div class="timer-strip">
+        <div>
+          <div style="font-size: 10px; color: var(--text-muted); font-weight: 700;">THỜI GIAN TẬP</div>
+          <div class="workout-clock" id="sessionTimer">00:14:28</div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="font-size: 11px; color: var(--text-muted);">Nghỉ:</span>
+          <span class="rest-pill" id="restTimerDisplay">00:45</span>
+          <button style="background: none; border: none; color: var(--accent-cyan); font-weight: 800; cursor: pointer;" onclick="triggerRest()">▶ BẬT</button>
+        </div>
+      </div>
+
+      <!-- Exercise 1 -->
+      <div class="active-ex-card">
+        <div class="active-ex-header">
+          <div>
+            <div class="active-ex-name">1. HB ATG Squat</div>
+            <div style="font-size: 11px; color: var(--text-muted);">Mục tiêu: Tăng tải tạ +2.5kg</div>
+          </div>
+          <span class="muscle-badge">Chân</span>
+        </div>
+        <table class="set-table">
+          <thead>
+            <tr><th>SET</th><th>CŨ</th><th>KG</th><th>REPS</th><th>RPE</th><th>XONG</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="font-weight: 800;">1</td>
+              <td class="ghost-val">65k × 8</td>
+              <td><input type="number" class="input-box" value="70"></td>
+              <td><input type="number" class="input-box" value="4"></td>
+              <td><select class="rpe-select"><option>@7</option><option>@8</option></select></td>
+              <td><button class="check-set-btn done"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <button class="btn-finish-workout" onclick="closeActiveWorkout()">
+        ✓ HOÀN THÀNH BUỔI TẬP
+      </button>
+    </div>
+
+    <!-- AI CAMERA INBODY SCANNER MODAL -->
+    <div class="scanner-modal" id="scannerModal">
+      <div class="app-header">
+        <div class="btn-back" onclick="closeScanner()">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg>
+        </div>
+        <div class="header-title">
+          <h1>AI InBody Scanner</h1>
+          <p style="color: var(--accent-cyan);">Tự động nhận diện phiếu InBody</p>
+        </div>
+      </div>
+
+      <div class="camera-viewfinder" id="viewfinder">
+        <div class="laser-line" id="laser"></div>
+        <div style="position: absolute; top: 12px; font-size: 11px; font-weight: 700; color: var(--accent-cyan); background: rgba(0,0,0,0.6); padding: 4px 10px; border-radius: 8px;">
+          ĐANG QUÉT PHIẾU INBODY 270...
+        </div>
+        <div style="font-size: 40px; margin-bottom: 10px;">📄</div>
+        <p style="font-size: 12px; color: var(--text-muted); text-align: center; padding: 0 20px;">
+          Đặt tờ phiếu InBody vào giữa khung hình để AI trích xuất tự động
+        </p>
+      </div>
+
+      <!-- OCR Recognized Results Card -->
+      <div class="ocr-result-sheet" id="ocrSheet">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+          <strong style="color: var(--accent-neon); font-size: 13px;">✓ ĐÃ NHẬN DIỆN THÀNH CÔNG</strong>
+          <span style="font-size: 10px; color: var(--text-muted);">Độ chính xác 99.4%</span>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; margin-bottom: 14px;">
+          <div>Cân nặng: <strong style="color: var(--accent-cyan);">60.5 kg</strong></div>
+          <div>Cơ xương (SMM): <strong style="color: var(--accent-neon);">29.3 kg</strong></div>
+          <div>Tỷ lệ mỡ (PBF): <strong style="color: #FF5722;">14.9 %</strong></div>
+          <div>BMR: <strong>1482 kcal</strong></div>
+          <div>Mỡ nội tạng: <strong>Cấp 3</strong></div>
+          <div>InBody Score: <strong>78 điểm</strong></div>
+        </div>
+        <button class="btn-start-workout" style="width: 100%; justify-content: center;" onclick="applyOcrResult()">
+          ✓ XÁC NHẬN VÀ LƯU VÀO HỒ SƠ
+        </button>
+      </div>
+
+      <button class="btn-scan-inbody" id="btnCapture" style="margin-top: 10px;" onclick="simulateCapture()">
+        📸 BẤM CHỤP & PHÂN TÍCH (GEMINI AI)
+      </button>
+    </div>
+
+    <!-- BOTTOM NAVIGATION BAR -->
+    <div class="bottom-nav">
+      <div class="nav-item active" onclick="switchTab('tabSchedule', this)">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span>Giáo án</span>
+      </div>
+      <div class="nav-item" onclick="switchTab('tabInbody', this)">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        <span>InBody</span>
+      </div>
+      <div class="nav-item" onclick="switchTab('tabStrength', this)">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+        <span>Tiến độ 1RM</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function switchTab(tabId, navBtn) {
+      document.querySelectorAll('.app-screen').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+      document.getElementById(tabId).classList.add('active');
+      navBtn.classList.add('active');
+    }
+
+    function openActiveWorkout(title) {
+      document.getElementById('activeWorkoutTitle').innerText = title;
+      document.getElementById('activeScreen').classList.add('show');
+    }
+
+    function closeActiveWorkout() {
+      document.getElementById('activeScreen').classList.remove('show');
+    }
+
+    function openScanner() {
+      document.getElementById('scannerModal').classList.add('show');
+      document.getElementById('ocrSheet').style.display = 'none';
+      document.getElementById('btnCapture').style.display = 'flex';
+      document.getElementById('laser').style.display = 'block';
+    }
+
+    function closeScanner() {
+      document.getElementById('scannerModal').classList.remove('show');
+    }
+
+    function simulateCapture() {
+      document.getElementById('btnCapture').innerText = "⏳ ĐANG PHÂN TÍCH VỚI GEMINI AI...";
+      setTimeout(() => {
+        document.getElementById('laser').style.display = 'none';
+        document.getElementById('ocrSheet').style.display = 'block';
+        document.getElementById('btnCapture').style.display = 'none';
+      }, 1200);
+    }
+
+    function applyOcrResult() {
+      closeScanner();
+      alert("Đã cập nhật chỉ số InBody thật (60.5kg, 29.3kg cơ, 14.9% mỡ) vào hồ sơ!");
+    }
+  </script>
+</body>
+</html>
