@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../core/constants/app_colors.dart';
+import '../core/utils/exercise_classifier.dart';
 import '../core/utils/fitness_calculators.dart';
 import '../core/utils/muscle_development_analyzer.dart';
+import '../core/utils/training_intelligence_analyzer.dart';
 import '../models/client.dart';
 import '../models/biometrics.dart';
 import '../models/workout_session.dart';
 import '../services/firestore_service.dart';
 import '../widgets/body_3d_viewer.dart';
+import '../widgets/training_intelligence_widgets.dart';
 
 class ProgressAnalyticsScreen extends StatefulWidget {
   final Client client;
@@ -25,12 +28,12 @@ class ProgressAnalyticsScreen extends StatefulWidget {
 }
 
 class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
-  // 0 = Cơ thể 3D, 1 = Sức mạnh 1RM, 2 = Khối lượng (Theo Set cao nhất)
+  // 0 = Cơ thể 3D, 1 = Sức mạnh 1RM, 2 = Khối lượng (Sets), 3 = Hiệu suất (Overload / Bù trừ / Mệt mỏi)
   int _activeTab = 0;
 
   int? _selectedBodyWeek;
 
-  String _selectedExercise = 'HB ATG Squat';
+  String _selectedExercise = 'High Bar Deep Squat';
   // 0: Set tạ cao nhất theo tuần, 1: 1RM theo buổi, 2: 1RM theo tuần, 3: InBody
   int _selectedScope = 0;
 
@@ -49,10 +52,13 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
   String? _lastExercise;
   int? _lastBodyWeek;
   List<String> _cachedDistinctExercises = [];
-  String _cachedActiveExercise = 'HB ATG Squat';
+  String _cachedActiveExercise = 'High Bar Deep Squat';
   OneRmEvaluation? _cachedEval;
   _TopSetSummary? _cachedExerciseTopSet;
   BodyDevelopmentReport? _cachedBodyReport;
+  BodyDevelopmentReport? _cachedOverallBodyReport;
+  TrainingIntelligenceReport? _cachedIntelligenceReport;
+  InBodyTrainingSynergy? _cachedInBodySynergy;
   RealPrRecord? _cachedSquatPr;
   RealPrRecord? _cachedBenchPr;
   RealPrRecord? _cachedDeadliftPr;
@@ -67,11 +73,14 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
       _cachedEval = null;
       _cachedExerciseTopSet = null;
       _cachedBodyReport = null;
+      _cachedOverallBodyReport = null;
+      _cachedIntelligenceReport = null;
+      _cachedInBodySynergy = null;
       _cachedSquatPr = null;
       _cachedBenchPr = null;
       _cachedDeadliftPr = null;
       _cachedDistinctExercises = [];
-      _selectedExercise = 'HB ATG Squat';
+      _selectedExercise = 'High Bar Deep Squat';
       _lastExercise = null;
       _selectedBodyWeek = null;
       _lastBodyWeek = null;
@@ -118,18 +127,22 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
         _lastBioList?.length != biometricsList.length;
 
     if (sessionsChanged || _cachedDistinctExercises.isEmpty) {
-      final Set<String> distinctExercises = {};
+      final Map<String, String> distinctByCanonical = {};
       for (final s in sessions) {
         for (final ex in s.exercises) {
           if (ex.exerciseName.trim().isNotEmpty) {
-            distinctExercises.add(ex.exerciseName.trim());
+            final cleaned = ExerciseClassifier.cleanExerciseName(ex.exerciseName);
+            final canonical = ExerciseClassifier.canonicalExerciseKey(cleaned);
+            if (canonical.isNotEmpty && !distinctByCanonical.containsKey(canonical)) {
+              distinctByCanonical[canonical] = cleaned;
+            }
           }
         }
       }
-      _cachedDistinctExercises = distinctExercises.isNotEmpty
-          ? (distinctExercises.toList()..sort())
+      _cachedDistinctExercises = distinctByCanonical.isNotEmpty
+          ? (distinctByCanonical.values.toList()..sort())
           : [
-              'HB ATG Squat',
+              'High Bar Deep Squat',
               'Barbell Bench Press',
               'Romanian Deadlift',
               'Lat Pulldown',
@@ -140,9 +153,12 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
       _cachedDeadliftPr = _calculateLiftMaxSetPr(sessions, 'deadlift');
     }
 
+    final normalizedSelected = ExerciseClassifier.cleanExerciseName(_selectedExercise);
     final activeExercise = _cachedDistinctExercises.contains(_selectedExercise)
         ? _selectedExercise
-        : _cachedDistinctExercises.first;
+        : (_cachedDistinctExercises.contains(normalizedSelected)
+            ? normalizedSelected
+            : _cachedDistinctExercises.first);
     _cachedActiveExercise = activeExercise;
 
     final bool exerciseChanged = _lastExercise != activeExercise;
@@ -167,6 +183,34 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
         sessions: sessions,
         selectedWeek: _selectedBodyWeek,
       );
+    }
+
+    if (sessionsChanged ||
+        _cachedOverallBodyReport == null ||
+        _cachedIntelligenceReport == null) {
+      final overallBodyReport = _selectedBodyWeek == null
+          ? _cachedBodyReport!
+          : MuscleDevelopmentAnalyzer.evaluate(
+              sessions: sessions,
+              selectedWeek: null,
+            );
+      _cachedOverallBodyReport = overallBodyReport;
+      _cachedIntelligenceReport = TrainingIntelligenceAnalyzer.evaluate(
+        sessions: sessions,
+        bodyReport: overallBodyReport,
+      );
+    }
+
+    if (sessionsChanged || bioChanged || _cachedInBodySynergy == null) {
+      _cachedInBodySynergy = latestBio != null
+          ? TrainingIntelligenceAnalyzer.evaluateInBodySynergy(
+              training: _cachedIntelligenceReport!,
+              latest: latestBio,
+              previous: prevBio,
+              client: widget.client,
+              bodyReport: _cachedOverallBodyReport,
+            )
+          : null;
     }
 
     _lastSessions = sessions;
@@ -300,6 +344,8 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
               final eval = _cachedEval!;
               final topSet = _cachedExerciseTopSet!;
               final bodyReport = _cachedBodyReport!;
+              final intelligenceReport = _cachedIntelligenceReport!;
+              final inBodySynergy = _cachedInBodySynergy;
               final squatPr = _cachedSquatPr!;
               final benchPr = _cachedBenchPr!;
               final deadliftPr = _cachedDeadliftPr!;
@@ -322,7 +368,7 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
                       _buildTopModeSwitch(),
                       const SizedBox(height: 14),
 
-                      if (_activeTab == 0)
+                      if (_activeTab == 0) ...[
                         Body3DDevelopmentView(
                           report: bodyReport,
                           onWeekChanged: (week) {
@@ -334,19 +380,43 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
                               _activeTab = 1;
                             });
                           },
-                        )
-                      else if (_activeTab == 1)
+                        ),
+                        if (intelligenceReport.hasTrainingData) ...[
+                          const SizedBox(height: 12),
+                          ProgressCompensationBridgeCard(
+                            report: intelligenceReport,
+                            onOpenPerformanceTab: () =>
+                                setState(() => _activeTab = 3),
+                          ),
+                        ],
+                      ] else if (_activeTab == 1)
                         _buildCleanOneRmSection(
                           eval: eval,
                           topSet: topSet,
                           activeExercise: activeExercise,
                           latestBio: latestBio,
+                          intelligenceReport: intelligenceReport,
+                          inBodySynergy: inBodySynergy,
                           squatPr: squatPr,
                           benchPr: benchPr,
                           deadliftPr: deadliftPr,
                         )
+                      else if (_activeTab == 2)
+                        _buildVolumeAnalyticsCard(
+                          sessions,
+                          intelligenceReport: intelligenceReport,
+                        )
                       else
-                        _buildVolumeAnalyticsCard(sessions),
+                        TrainingIntelligenceDashboardView(
+                          report: intelligenceReport,
+                          inBodySynergy: inBodySynergy,
+                          onInspectExercise1Rm: (exName) {
+                            setState(() {
+                              _selectedExercise = exName;
+                              _activeTab = 1;
+                            });
+                          },
+                        ),
                     ],
                   ),
                 ),
@@ -360,9 +430,10 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
 
   Widget _buildTopModeSwitch() {
     const tabs = [
-      (Icons.accessibility_new_rounded, 'Cơ thể 3D'),
-      (Icons.trending_up_rounded, 'Sức mạnh 1RM'),
-      (Icons.fitness_center_rounded, 'Mức tạ & Sets'),
+      (Icons.accessibility_new_rounded, '3D'),
+      (Icons.trending_up_rounded, '1RM'),
+      (Icons.fitness_center_rounded, 'Sets'),
+      (Icons.psychology_rounded, 'Hiệu suất'),
     ];
 
     return Container(
@@ -381,7 +452,7 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
               borderRadius: BorderRadius.circular(999),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+                padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
                 decoration: BoxDecoration(
                   color: isSel ? AppColors.accentPrimary : Colors.transparent,
                   borderRadius: BorderRadius.circular(999),
@@ -391,15 +462,15 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
                   children: [
                     Icon(
                       tabs[idx].$1,
-                      size: 15,
+                      size: 14,
                       color: isSel ? Colors.black : AppColors.textMuted,
                     ),
-                    const SizedBox(width: 5),
+                    const SizedBox(width: 3),
                     Flexible(
                       child: Text(
                         tabs[idx].$2,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 11,
                           fontWeight: isSel ? FontWeight.w900 : FontWeight.w600,
                           color: isSel ? Colors.black : AppColors.textMuted,
                         ),
@@ -425,6 +496,8 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
     required _TopSetSummary topSet,
     required String activeExercise,
     required Biometrics? latestBio,
+    required TrainingIntelligenceReport intelligenceReport,
+    required InBodyTrainingSynergy? inBodySynergy,
     required RealPrRecord squatPr,
     required RealPrRecord benchPr,
     required RealPrRecord deadliftPr,
@@ -435,6 +508,15 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
         _buildExerciseSelector(_cachedDistinctExercises, activeExercise),
         const SizedBox(height: 12),
         _buildTopSetAndOneRmKpis(eval, topSet),
+        if (intelligenceReport.hasTrainingData) ...[
+          const SizedBox(height: 12),
+          OneRmScienceBridgeCard(
+            exerciseName: activeExercise,
+            report: intelligenceReport,
+            inBodySynergy: inBodySynergy,
+            onOpenPerformanceTab: () => setState(() => _activeTab = 3),
+          ),
+        ],
         const SizedBox(height: 14),
         _buildCompactScopePills(),
         const SizedBox(height: 12),
@@ -1003,7 +1085,10 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
   // TAB 3: MỨC TẠ SET CAO NHẤT & SỐ SETS (THEO BUỔI TẬP HOẶC NHÓM CƠ RIÊNG)
   // Đã thay hoàn toàn con số cộng dồn vĩ mô bằng Mức tạ Set cao nhất & Tuần đạt đỉnh!
   // ===========================================================================
-  Widget _buildVolumeAnalyticsCard(List<WorkoutSession> sessions) {
+  Widget _buildVolumeAnalyticsCard(
+    List<WorkoutSession> sessions, {
+    TrainingIntelligenceReport? intelligenceReport,
+  }) {
     if (sessions.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(20),
@@ -1027,16 +1112,26 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
         return a.sessionNumber.compareTo(b.sessionNumber);
       });
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF141821),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withOpacity(0.07)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (intelligenceReport != null && intelligenceReport.hasTrainingData) ...[
+          WeeklyAcwrLoadStrip(
+            fatigue: intelligenceReport.fatigue,
+            onOpenPerformanceTab: () => setState(() => _activeTab = 3),
+          ),
+          const SizedBox(height: 12),
+        ],
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF141821),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.white.withOpacity(0.07)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
           Container(
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
@@ -1072,6 +1167,8 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
             _buildMuscleGroupVolumeView(sortedSessions),
         ],
       ),
+    ),
+      ],
     );
   }
 

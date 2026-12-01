@@ -83,10 +83,10 @@ class AppUpdateService {
         buildNumber: AppVersion.buildNumber,
         releaseDate: AppVersion.releaseDate,
         releaseNotes: const [
-          'Giao diện InBody Holographic AI 3D mới: mô hình người 3D xoay 360°, đồng hồ đo BMI, vòng năng lượng TDEE/BMR, biểu đồ xu hướng mỡ và phân tích Khối nạc / Khối mỡ.',
-          'Tải ảnh phiếu InBody từ máy để phân tích & so sánh tăng tiến có điều kiện, tinh gọn thanh công cụ và bỏ lưu file/tên ảnh thừa.',
-          'Đồng bộ thực đơn Dinh dưỡng từ sheet Meal/Meat trong Excel cùng giao diện Pro Gym Nutrition (vòng Macro, Timeline bữa ăn).',
-          'Calendar tuần học viên (T2–CN), khóa Chỉ xem cho các tuần quá khứ, thu gọn thẻ buổi tập đã hoàn thành, bảo vệ buổi đang tập & cô lập dữ liệu đa học viên.',
+          'Nâng cấp hệ thống cập nhật trực tuyến lên GitHub Releases 24/7 HTTPS (github.com/odt2hc/fitapp/releases): tải & nâng cấp qua Wi-Fi hoặc 4G/5G mọi lúc kể cả khi tắt máy tính local.',
+          'Cập nhật mục Giới thiệu ứng dụng (About): trưng bày đầy đủ các tính năng mới kèm huy hiệu MỚI và nhật ký chi tiết.',
+          'Bổ sung tab Hiệu suất (Khoa học Tập luyện): Progressive Overload (mục tiêu buổi tới), Compensation Tracking (cân bằng Đẩy/Kéo, Trên/Dưới, cảnh báo ego-lift) và Fatigue Management (ACWR, điểm Sẵn sàng & Deload).',
+          'Tích hợp phân tích tương quan chéo Tập luyện × InBody, gợi ý Calo/ngày theo chu kỳ tải & tự động mở rộng tên bài tập đầy đủ từ Excel.',
         ],
         downloadUrl: chosenUrl,
       );
@@ -615,14 +615,14 @@ class _InAppUpdateProgressDialogState extends State<InAppUpdateProgressDialog>
     if (primary.isNotEmpty) {
       urls.add(primary);
     }
-    final versionedOtaUrl =
-        '${AppVersion.otaServerBaseUrl}/FitApp-v${widget.info.versionName}-release.apk';
-    if (!urls.contains(versionedOtaUrl)) {
-      urls.add(versionedOtaUrl);
+    final versionedGitHubUrl =
+        'https://github.com/${AppVersion.githubOwnerRepo}/releases/download/v${widget.info.versionName}/FitApp-v${widget.info.versionName}-release.apk';
+    if (!urls.contains(versionedGitHubUrl)) {
+      urls.add(versionedGitHubUrl);
     }
-    const latestOtaUrl = '${AppVersion.otaServerBaseUrl}/FitApp-latest.apk';
-    if (!urls.contains(latestOtaUrl)) {
-      urls.add(latestOtaUrl);
+    const latestCloudUrl = '${AppVersion.otaServerBaseUrl}/FitApp-latest.apk';
+    if (!urls.contains(latestCloudUrl)) {
+      urls.add(latestCloudUrl);
     }
     return urls;
   }

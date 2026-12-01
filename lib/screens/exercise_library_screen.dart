@@ -138,10 +138,13 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         final Map<String, _ExerciseAggregatedStats> statsMap = {};
         final Map<String, Exercise> dynamicExerciseCatalog = {};
 
-        // Đưa các bài tập seed vào danh mục trước (bỏ qua các bài đã bị xoá khỏi thư viện)
-        for (final ex in seedExercises) {
-          final key = ex.name.toLowerCase().trim();
-          if (!hiddenNames.contains(key)) {
+        // Đưa các bài tập seed vào danh mục trước (đã khử trùng lặp & bỏ qua các bài bị xoá)
+        for (final ex in ExerciseClassifier.deduplicateExercises(seedExercises)) {
+          final key = ExerciseClassifier.canonicalExerciseKey(ex.name);
+          final rawLower = ex.name.toLowerCase().trim();
+          if (key.isNotEmpty &&
+              !hiddenNames.contains(key) &&
+              !hiddenNames.contains(rawLower)) {
             dynamicExerciseCatalog[key] = ex;
           }
         }
@@ -155,8 +158,15 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
           final sDate = s.startTime;
 
           for (final ex in s.exercises) {
-            final key = ex.exerciseName.toLowerCase().trim();
-            if (key.isEmpty || key.contains('cardio') || key == 'bài tập' || hiddenNames.contains(key)) continue;
+            final rawLower = ex.exerciseName.toLowerCase().trim();
+            final key = ExerciseClassifier.canonicalExerciseKey(ex.exerciseName);
+            if (key.isEmpty ||
+                rawLower.contains('cardio') ||
+                rawLower == 'bài tập' ||
+                hiddenNames.contains(rawLower) ||
+                hiddenNames.contains(key)) {
+              continue;
+            }
 
             // Nếu bài tập chưa có trong danh mục chuẩn, tự động học và phân loại qua ExerciseClassifier
             if (!dynamicExerciseCatalog.containsKey(key)) {
@@ -221,8 +231,11 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
 
         // 3. Lọc danh sách bài tập theo Search, Nhóm cơ và Tuỳ chọn Đã tập
         final allCatalogList = dynamicExerciseCatalog.values.toList();
+        final expandedSearch = _searchQuery.isNotEmpty
+            ? ExerciseClassifier.cleanExerciseName(_searchQuery).toLowerCase()
+            : '';
         final filteredList = allCatalogList.where((ex) {
-          final key = ex.name.toLowerCase().trim();
+          final key = ExerciseClassifier.canonicalExerciseKey(ex.name);
           final stats = statsMap[key];
 
           // Lọc nhóm cơ
@@ -237,10 +250,11 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
             if (stats == null || stats.totalCompletedSets == 0) return false;
           }
 
-          // Lọc theo tìm kiếm
+          // Lọc theo tìm kiếm (hỗ trợ cả tìm bằng chữ viết tắt như RDL, BSS, DB...)
           if (_searchQuery.isNotEmpty) {
             final q = _searchQuery.toLowerCase();
             final matchName = ex.name.toLowerCase().contains(q) ||
+                (expandedSearch.isNotEmpty && ex.name.toLowerCase().contains(expandedSearch)) ||
                 (ex.vietnameseName?.toLowerCase().contains(q) ?? false) ||
                 ex.primaryMuscle.toLowerCase().contains(q) ||
                 ex.equipment.toLowerCase().contains(q);
@@ -252,8 +266,8 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
 
         // 4. Sắp xếp danh sách
         filteredList.sort((a, b) {
-          final statsA = statsMap[a.name.toLowerCase().trim()];
-          final statsB = statsMap[b.name.toLowerCase().trim()];
+          final statsA = statsMap[ExerciseClassifier.canonicalExerciseKey(a.name)];
+          final statsB = statsMap[ExerciseClassifier.canonicalExerciseKey(b.name)];
 
           if (_sortOption == 'sets') {
             final setsA = statsA?.totalCompletedSets ?? 0;
@@ -1377,7 +1391,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                       decoration: InputDecoration(
                         labelText: 'Tên bài tập (Tiếng Anh)',
                         labelStyle: const TextStyle(color: AppColors.textMuted),
-                        hintText: 'VD: Romanian Deadlift (RDL)',
+                        hintText: 'VD: Romanian Deadlift',
                         filled: true,
                         fillColor: AppColors.bgInput,
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),

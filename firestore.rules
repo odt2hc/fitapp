@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Thông tin phiên bản cập nhật ứng dụng (cho phép đọc công khai để kiểm tra OTA ngay cả ở màn hình Login)
+    // Thông tin phiên bản cập nhật ứng dụng & cấu hình hệ thống (cho phép đọc công khai để kiểm tra OTA ở cả màn hình Login)
     match /system_config/{docId} {
       allow read: if true;
       allow write: if request.auth != null;
@@ -12,19 +12,23 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == ptId;
     }
 
-    // PT chỉ có quyền đọc/ghi học viên của chính mình
+    // PT có quyền đọc/ghi học viên của chính mình hoặc dữ liệu mẫu Demo (pt_demo_01)
     match /clients/{clientId} {
-      allow read, write: if request.auth != null && request.auth.uid == resource.data.ptId;
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.ptId;
+      allow read, write: if (request.auth != null && request.auth.uid == resource.data.ptId)
+          || resource.data.ptId == 'pt_demo_01';
+      allow create: if (request.auth != null && request.auth.uid == request.resource.data.ptId)
+          || request.resource.data.ptId == 'pt_demo_01';
 
-      match /{subcollection}/{docId} {
-        allow read, write: if request.auth != null;
+      // Cho phép truy cập đệ quy toàn bộ subcollection (biometrics, meal_plans, programs/{id}/sessions/{id})
+      match /{document=**} {
+        allow read, write: if request.auth != null
+            || get(/databases/$(database)/documents/clients/$(clientId)).data.ptId == 'pt_demo_01';
       }
     }
-    
-    // Thư viện bài tập dùng chung cho mọi PT đã xác thực
+
+    // Thư viện bài tập
     match /exercise_library/{exerciseId} {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow write: if request.auth != null;
     }
   }

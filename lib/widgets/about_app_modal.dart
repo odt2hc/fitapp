@@ -95,13 +95,17 @@ class _AboutAppModalState extends State<AboutAppModal> with SingleTickerProvider
                     children: [
                       const Row(
                         children: [
-                          Text(
-                            'FITAPP COACHING',
-                            style: TextStyle(
-                              fontSize: 16.5,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.textPrimary,
-                              letterSpacing: 0.5,
+                          Flexible(
+                            child: Text(
+                              'FITAPP COACHING',
+                              style: TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.textPrimary,
+                                letterSpacing: 0.5,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           SizedBox(width: 6),
@@ -110,7 +114,7 @@ class _AboutAppModalState extends State<AboutAppModal> with SingleTickerProvider
                       ),
                       const SizedBox(height: 3),
                       const Text(
-                        'Hệ thống Quản lý Huấn luyện & Sinh trắc học PT',
+                        'Huấn luyện 3D • Khoa học Tập luyện • InBody AI & Dinh dưỡng',
                         style: TextStyle(
                           fontSize: 11.5,
                           color: AppColors.textMuted,
@@ -242,40 +246,49 @@ class _AboutAppModalState extends State<AboutAppModal> with SingleTickerProvider
   Widget _buildCoreFeaturesTab() {
     const features = [
       _FeatureItem(
-        icon: Icons.offline_bolt_rounded,
+        icon: Icons.psychology_rounded,
         iconColor: AppColors.accentPrimary,
-        title: 'Động cơ Ngoại tuyến (Offline-First)',
-        desc: 'Sử dụng trọn vẹn 100% tính năng kể cả khi phòng tập mất mạng 4G/Wi-Fi. Dữ liệu tự động lưu cục bộ (SQLite) và đồng bộ Cloud ngay khi có sóng.',
+        badge: 'MỚI',
+        title: 'Khoa học Tập luyện 3 Trụ Cột',
+        desc: 'Tab Hiệu suất phân tích Progressive Overload (mục tiêu buổi tới), Compensation Tracking (cân bằng Đẩy/Kéo – Trên/Dưới & cảnh báo ego-lift) và Fatigue Management (ACWR, mật độ RPE cao, điểm Sẵn sàng & Deload).',
       ),
       _FeatureItem(
-        icon: Icons.trending_up_rounded,
-        iconColor: Color(0xFF10B981),
-        title: 'Theo dõi 1RM & Khối lượng (Volume)',
-        desc: 'Tự động tính toán 1RM theo chuẩn Epley/Brzycki, đo lường Vận tốc tăng tiến theo tuần (Weekly Velocity), phân tích Volume theo buổi tập và nhóm cơ riêng biệt.',
-      ),
-      _FeatureItem(
-        icon: Icons.assignment_outlined,
+        icon: Icons.hub_rounded,
         iconColor: AppColors.accentSecondary,
-        title: 'Quản lý Giáo án & Học viên chuyên sâu',
-        desc: 'Xây dựng lộ trình tập luyện theo chu kỳ (Macrocycle / Mesocycle), hỗ trợ nhập và xuất file Excel (.xlsx) chuẩn HLV thực chiến.',
+        badge: 'MỚI',
+        title: 'Tương quan Chéo Tập luyện × InBody AI 3D',
+        desc: 'Mô hình giải phẫu Holographic 3D xoay 360°, quét/tải ảnh InBody, tự động phân loại Tăng cơ sạch / Thích nghi thần kinh / Quá tải dị hóa và đề xuất Calo/ngày theo chu kỳ tải.',
       ),
       _FeatureItem(
-        icon: Icons.document_scanner_rounded,
+        icon: Icons.auto_fix_high_rounded,
+        iconColor: Color(0xFF38BDF8),
+        badge: 'MỚI',
+        title: 'Chuẩn hóa Tên Bài Tập & Import Excel Thông Minh',
+        desc: 'Tự động dịch tên bài viết tắt từ file Excel (RDL, BSS, HB ATG Squat, DL, Tricept, Inc bb bsmith...) sang tên đầy đủ hoàn chỉnh và khử trùng lặp xuyên suốt Thư viện, Picker & Tiến độ.',
+      ),
+      _FeatureItem(
+        icon: Icons.accessibility_new_rounded,
+        iconColor: Color(0xFF10B981),
+        title: 'Mô hình Cơ thể 3D, Sức mạnh 1RM & Kỷ lục PR',
+        desc: 'Xoay 360° Focus từng nhóm cơ, theo dõi Set tạ cao nhất theo tuần, 1RM Epley/Brzycki, Vận tốc tăng tiến và Kỷ lục cá nhân Squat / Bench / Deadlift.',
+      ),
+      _FeatureItem(
+        icon: Icons.restaurant_menu_rounded,
         iconColor: Color(0xFFFF9800),
-        title: 'Sinh trắc học InBody & OCR AI',
-        desc: 'Quét ảnh phiếu đo InBody bằng camera/ảnh, tự động bóc tách các chỉ số BMR, TDEE, mỡ nội tạng, khối lượng cơ và chỉ số hiệu suất NME.',
+        title: 'Thực đơn Dinh dưỡng Pro Gym (Meal/Meat)',
+        desc: 'Tự động bóc tách BMR, TDEE, Macro và 7 bữa ăn (kể cả sau tập) từ sheet Meal/Meat trong file Excel với vòng tròn Macro và Timeline bữa ăn.',
       ),
       _FeatureItem(
-        icon: Icons.notifications_active_outlined,
-        iconColor: Color(0xFFEAB308),
-        title: 'Nhắc nhở Thông minh (Smart Reminders)',
-        desc: 'Ghi nhớ khung giờ tập quen thuộc của từng học viên, tinh tế gợi ý Ngày nghỉ phục hồi (Rest Day) thay vì spam thông báo đại trà.',
-      ),
-      _FeatureItem(
-        icon: Icons.menu_book_rounded,
+        icon: Icons.calendar_month_rounded,
         iconColor: Color(0xFF8B5CF6),
-        title: 'Thư viện bài tập tương tác',
-        desc: 'Kho bài tập phong phú phân loại theo nhóm cơ, cho phép tìm kiếm nhanh, bổ sung bài tập mới hoặc nhấn giữ để xóa bài tập thừa.',
+        title: 'Calendar Tuần, Khóa Chỉ Xem Tuần Cũ & Anti-Loss',
+        desc: 'Lịch tập tuần T2–CN trực quan đa học viên, khóa Chỉ xem cho các tuần quá khứ, tự động lưu tức thì buổi tập đang diễn ra & khôi phục 1 chạm.',
+      ),
+      _FeatureItem(
+        icon: Icons.offline_bolt_rounded,
+        iconColor: Color(0xFFEAB308),
+        title: 'Động cơ Ngoại tuyến (Offline-First) & Cập nhật OTA',
+        desc: 'Hoạt động 100% không cần mạng trong phòng tập, tự động đồng bộ Cloud khi có sóng và cập nhật phiên bản mới trực tiếp ngay trong ứng dụng.',
       ),
     ];
 
@@ -308,13 +321,48 @@ class _AboutAppModalState extends State<AboutAppModal> with SingleTickerProvider
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      f.title,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            f.title,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (f.badge != null) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            flex: 0,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: f.iconColor.withOpacity(0.16),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: f.iconColor.withOpacity(0.4),
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: Text(
+                                f.badge!,
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w900,
+                                  color: f.iconColor,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -339,8 +387,44 @@ class _AboutAppModalState extends State<AboutAppModal> with SingleTickerProvider
   Widget _buildWhatsNewTab() {
     const updates = [
       _UpdateItem(
-        tag: 'MỚI NHẤT',
+        tag: 'CLOUD OTA',
+        tagColor: AppColors.statusSuccess,
+        title: 'Cập nhật Online 24/7 qua Cloud HTTPS (Không cần máy local)',
+        desc: 'Chuyển máy chủ phân phối APK lên GitHub Releases 24/7 HTTPS (github.com/odt2hc/fitapp/releases) kèm truyền tải identity giữ nguyên % tiến độ — cập nhật mọi lúc qua Wi-Fi hoặc 4G/5G.',
+      ),
+      _UpdateItem(
+        tag: 'OVERLOAD',
+        tagColor: AppColors.accentPrimary,
+        title: 'Tab Hiệu suất: Progressive Overload & Mục tiêu buổi tới',
+        desc: 'Tự động theo dõi tăng tiến mức tạ, số rep, volume & e1RM qua từng tuần (Tăng tiến / Chững tải / Sụt tải) và gợi ý mục tiêu buổi tiếp theo (+2.5kg, +1–2 reps hoặc Giữ tạ • Siết form).',
+      ),
+      _UpdateItem(
+        tag: 'BÙ TRỪ',
+        tagColor: Color(0xFF38BDF8),
+        title: 'Compensation Tracking: Cân bằng Đẩy/Kéo & Cảnh báo Ego-lift',
+        desc: 'Đo tỷ lệ sinh cơ học Đẩy/Kéo, Thân trên/dưới, Đùi/Chuỗi sau; tự động phát hiện tăng tạ đột ngột làm rớt rep tại RPE kịch trần hoặc ghi chú đau/lệch từ HLV.',
+      ),
+      _UpdateItem(
+        tag: 'MỆT MỎI',
+        tagColor: Color(0xFFFF9800),
+        title: 'Fatigue Management: Phổ tải ACWR, Điểm Sẵn sàng & Deload',
+        desc: 'Tính tỷ lệ tải Cấp/Mạn (ACWR vùng tối ưu 0.8–1.3), mật độ set RPE >= 9 và chuỗi tuần tập nặng liên tiếp để tính điểm Sẵn sàng (0–100) kèm cảnh báo tuần Deload.',
+      ),
+      _UpdateItem(
+        tag: 'INBODY × TẬP',
         tagColor: AppColors.accentSecondary,
+        title: 'Tương quan Chéo Tập luyện × InBody & Cầu nối Tab 3D / 1RM / Sets',
+        desc: 'Kết nối Overload & Fatigue trực tiếp lên màn hình InBody để phân loại Tăng cơ sạch, Thích nghi thần kinh hay Quá tải dị hóa; đề xuất Calo/ngày & gắn dải cảnh báo ngay trên tab 3D, 1RM và Sets.',
+      ),
+      _UpdateItem(
+        tag: 'EXCEL AI',
+        tagColor: Color(0xFF10B981),
+        title: 'Chuẩn hóa Tên Bài Tập Đầy Đủ & Chống Trùng Lặp Toàn App',
+        desc: 'Tự động mở rộng chữ viết tắt và sửa lỗi gõ khi đọc file Excel (RDL → Romanian Deadlift, BSS → Bulgarian Split Squat, HB ATG Squat → High Bar Deep Squat...), đồng thời gộp các biến thể trùng nhau ở Thư viện, Picker & Tiến độ.',
+      ),
+      _UpdateItem(
+        tag: 'v1.6.0',
+        tagColor: Color(0xFF38BDF8),
         title: 'InBody Holographic AI 3D Xoay 360° & Đồng hồ Sinh trắc học',
         desc: 'Tái sử dụng mô hình giải phẫu 3D xoay 360° trực diện giữa 4 chỉ số cốt lõi, bổ sung đồng hồ đo BMI phát sáng, vòng năng lượng TDEE/BMR, sparkline mỡ cơ thể và tách Khối nạc / Khối mỡ.',
       ),
@@ -456,7 +540,7 @@ class _AboutAppModalState extends State<AboutAppModal> with SingleTickerProvider
                         fontWeight: FontWeight.bold,
                         color: AppColors.textPrimary,
                       ),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -482,12 +566,14 @@ class _AboutAppModalState extends State<AboutAppModal> with SingleTickerProvider
 class _FeatureItem {
   final IconData icon;
   final Color iconColor;
+  final String? badge;
   final String title;
   final String desc;
 
   const _FeatureItem({
     required this.icon,
     required this.iconColor,
+    this.badge,
     required this.title,
     required this.desc,
   });

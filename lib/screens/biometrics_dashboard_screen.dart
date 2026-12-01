@@ -8,16 +8,25 @@ import 'package:fl_chart/fl_chart.dart';
 import '../core/constants/app_colors.dart';
 import '../core/utils/fitness_calculators.dart';
 import '../core/utils/inbody_analyzer.dart';
+import '../core/utils/muscle_development_analyzer.dart';
+import '../core/utils/training_intelligence_analyzer.dart';
 import '../models/client.dart';
 import '../models/biometrics.dart';
+import '../models/workout_session.dart';
 import '../services/firestore_service.dart';
 import '../widgets/inbody_analysis_widgets.dart';
+import '../widgets/training_intelligence_widgets.dart';
 import 'inbody_ocr_scan_screen.dart';
 
 class BiometricsDashboardScreen extends StatefulWidget {
   final Client client;
+  final String programId;
 
-  const BiometricsDashboardScreen({super.key, required this.client});
+  const BiometricsDashboardScreen({
+    super.key,
+    required this.client,
+    this.programId = 'program_strength_phase3',
+  });
 
   @override
   State<BiometricsDashboardScreen> createState() => _BiometricsDashboardScreenState();
@@ -25,11 +34,37 @@ class BiometricsDashboardScreen extends StatefulWidget {
 
 class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
   String _chartMetric = 'weight'; // 'weight', 'smm', 'bodyFat'
+  Stream<List<Biometrics>>? _biometricsStream;
+  Stream<List<WorkoutSession>>? _sessionsStream;
+  String? _currentClientId;
+  String? _currentProgramId;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_biometricsStream == null ||
+        _currentClientId != widget.client.id ||
+        _currentProgramId != widget.programId) {
+      final firestore = Provider.of<FirestoreService>(context, listen: false);
+      _currentClientId = widget.client.id;
+      _currentProgramId = widget.programId;
+      _biometricsStream = firestore.getBiometricsStream(widget.client.id);
+      _sessionsStream = firestore.getAllClientSessionsStream(
+          widget.client.id, widget.programId);
+    }
+  }
 
   @override
   void didUpdateWidget(BiometricsDashboardScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.client.id != widget.client.id) {
+    if (oldWidget.client.id != widget.client.id ||
+        oldWidget.programId != widget.programId) {
+      final firestore = Provider.of<FirestoreService>(context, listen: false);
+      _currentClientId = widget.client.id;
+      _currentProgramId = widget.programId;
+      _biometricsStream = firestore.getBiometricsStream(widget.client.id);
+      _sessionsStream = firestore.getAllClientSessionsStream(
+          widget.client.id, widget.programId);
       setState(() {
         _chartMetric = 'weight';
       });
@@ -444,9 +479,11 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
         backgroundColor: AppColors.bgCard,
         onRefresh: () async {
           await firestore.refreshBiometrics(widget.client.id);
+          await firestore.refreshProgramSessions(
+              widget.client.id, widget.programId);
         },
         child: StreamBuilder<List<Biometrics>>(
-          stream: firestore.getBiometricsStream(widget.client.id),
+          stream: _biometricsStream,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Center(child: CircularProgressIndicator(color: AppColors.accentSecondary));
@@ -471,64 +508,89 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
               client: widget.client,
             );
 
-            return SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 1. Holographic Body Overview (Silhouette + 4 Core Stats)
-                  InBodyHoloBodyOverviewCard(
-                    client: widget.client,
-                    latest: latest,
-                    previous: previous,
-                    assessment: statusAssessment,
-                  ),
+            return StreamBuilder<List<WorkoutSession>>(
+              stream: _sessionsStream,
+              builder: (context, sessionSnap) {
+                final sessions = sessionSnap.data ?? const <WorkoutSession>[];
+                final bodyReport = MuscleDevelopmentAnalyzer.evaluate(
+                  sessions: sessions,
+                  selectedWeek: null,
+                );
+                final trainingReport = TrainingIntelligenceAnalyzer.evaluate(
+                  sessions: sessions,
+                  bodyReport: bodyReport,
+                );
+                final synergy = TrainingIntelligenceAnalyzer.evaluateInBodySynergy(
+                  training: trainingReport,
+                  latest: latest,
+                  previous: previous,
+                  client: widget.client,
+                  bodyReport: bodyReport,
+                );
 
-                  const SizedBox(height: 12),
+                return SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 1. Holographic Body Overview (Silhouette + 4 Core Stats)
+                      InBodyHoloBodyOverviewCard(
+                        client: widget.client,
+                        latest: latest,
+                        previous: previous,
+                        assessment: statusAssessment,
+                      ),
 
-                  // 2. BMI Arc Gauge & Energy TDEE/BMR Ring Side-by-Side
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: InBodyBmiGaugeCard(
-                            bmi: statusAssessment.bmi,
-                            bmiLabel: statusAssessment.bmiLabel,
-                          ),
+                      const SizedBox(height: 12),
+
+                      // 2. BMI Arc Gauge & Energy TDEE/BMR Ring Side-by-Side
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: InBodyBmiGaugeCard(
+                                bmi: statusAssessment.bmi,
+                                bmiLabel: statusAssessment.bmiLabel,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: InBodyEnergyRingCard(
+                                bmr: latest.bmr,
+                                tdee: latest.tdee,
+                                activityFactor: latest.activityFactor,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: InBodyEnergyRingCard(
-                            bmr: latest.bmr,
-                            tdee: latest.tdee,
-                            activityFactor: latest.activityFactor,
-                          ),
-                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      // 3. Body Fat & Composition Analyzer + Conditional Progress Comparison
+                      InBodyCurrentStatusCard(
+                        assessment: statusAssessment,
+                        latest: latest,
+                        historyLogs: logs,
+                      ),
+                      if (progressComparison != null) ...[
+                        const SizedBox(height: 12),
+                        InBodyProgressComparisonCard(comparison: progressComparison),
                       ],
-                    ),
-                  ),
 
-                  const SizedBox(height: 12),
+                      const SizedBox(height: 12),
 
-                  // 3. Body Fat & Composition Analyzer + Conditional Progress Comparison
-                  InBodyCurrentStatusCard(
-                    assessment: statusAssessment,
-                    latest: latest,
-                    historyLogs: logs,
-                  ),
-                  if (progressComparison != null) ...[
-                    const SizedBox(height: 12),
-                    InBodyProgressComparisonCard(comparison: progressComparison),
-                  ],
+                      // 3b. Cross-Analysis: Progressive Overload, Compensation & Fatigue x InBody
+                      InBodyTrainingSynergyCard(synergy: synergy),
 
-                  const SizedBox(height: 20),
+                      const SizedBox(height: 20),
 
-                  // 4. Chart Section with Tabs (Kg / SMM / % Mỡ)
-                  _buildChartCard(logs),
+                      // 4. Chart Section with Tabs (Kg / SMM / % Mỡ)
+                      _buildChartCard(logs),
 
-                  const SizedBox(height: 24),
+                      const SizedBox(height: 24),
 
                   // 3. Biometrics History List
                   Row(
@@ -572,6 +634,8 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                   const SizedBox(height: 28),
                 ],
               ),
+            );
+              },
             );
           },
         ),

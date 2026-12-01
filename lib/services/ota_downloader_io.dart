@@ -64,14 +64,16 @@ Future<String> downloadApkWithProgress({
     try {
       cancelActiveApkDownload();
       _activeHttpClient = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 15)
-        ..idleTimeout = const Duration(seconds: 30);
+        ..connectionTimeout = const Duration(seconds: 20)
+        ..idleTimeout = const Duration(seconds: 45);
 
       final uri = Uri.parse(urlStr);
       final req = await _activeHttpClient!.getUrl(uri);
+      req.headers.set(HttpHeaders.userAgentHeader, 'FitApp-OTA/1.7');
+      req.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
       req.followRedirects = true;
-      req.maxRedirects = 5;
-      final res = await req.close().timeout(const Duration(seconds: 20));
+      req.maxRedirects = 8;
+      final res = await req.close().timeout(const Duration(seconds: 30));
       final contentType = res.headers.contentType?.mimeType.toLowerCase() ?? '';
 
       if (res.statusCode == 200 && !contentType.contains('text/html')) {

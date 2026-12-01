@@ -67,7 +67,7 @@ class ProgramTemplateLibrary {
           exercises: [
             WorkoutExercise(
               exerciseId: 'hb_atg_squat',
-              exerciseName: 'HB ATG Squat',
+              exerciseName: 'High Bar Deep Squat',
               primaryMuscle: 'Chân',
               orderIndex: 1,
               sets: [
@@ -89,7 +89,7 @@ class ProgramTemplateLibrary {
             ),
             WorkoutExercise(
               exerciseId: 'rdl',
-              exerciseName: 'Romanian Deadlift (RDL)',
+              exerciseName: 'Romanian Deadlift',
               primaryMuscle: 'Chân',
               orderIndex: 3,
               sets: [
@@ -159,7 +159,7 @@ class ProgramTemplateLibrary {
             ),
             WorkoutExercise(
               exerciseId: 'db_incline_bp',
-              exerciseName: 'DB Incline Bench Press',
+              exerciseName: 'Incline Dumbbell Bench Press',
               primaryMuscle: 'Ngực',
               orderIndex: 2,
               sets: [
@@ -237,7 +237,7 @@ class ProgramTemplateLibrary {
           exercises: [
             WorkoutExercise(
               exerciseId: 'hb_atg_squat',
-              exerciseName: 'HB ATG Squat',
+              exerciseName: 'High Bar Deep Squat',
               primaryMuscle: 'Chân',
               orderIndex: 1,
               sets: [
@@ -247,7 +247,7 @@ class ProgramTemplateLibrary {
             ),
             WorkoutExercise(
               exerciseId: 'rdl',
-              exerciseName: 'Romanian Deadlift (RDL)',
+              exerciseName: 'Romanian Deadlift',
               primaryMuscle: 'Chân',
               orderIndex: 2,
               sets: [
@@ -267,7 +267,7 @@ class ProgramTemplateLibrary {
           exercises: [
             WorkoutExercise(
               exerciseId: 'db_incline_bp',
-              exerciseName: 'DB Incline Bench Press',
+              exerciseName: 'Incline Dumbbell Bench Press',
               primaryMuscle: 'Ngực',
               orderIndex: 1,
               sets: [
@@ -333,7 +333,7 @@ class ProgramTemplateLibrary {
       badge: '3 THÁNG (12 TUẦN) • Chuẩn PT Đề Xuất ⭐',
       targetGoal: 'Tăng cơ tối đa & Bứt phá 1RM bền vững',
       periodizationSummary: '3 Mesocycles: T1-T4 Phì đại cơ bắp (Hypertrophy) -> T5-T8 Tăng tải luỹ tiến (Overload) -> T9-T12 Đạt đỉnh 1RM & Test sức mạnh.',
-      description: 'T2: HB ATG Squat & Bench • T4: Lat Pulldown & Z-Press • T6: Conventional Deadlift & DB Incline. Cân đối toàn thân chuẩn thi đấu.',
+      description: 'T2: High Bar Deep Squat & Barbell Bench Press • T4: Lat Pulldown & Barbell Z-Press • T6: Conventional Deadlift & Incline Dumbbell Bench Press. Cân đối toàn thân chuẩn thi đấu.',
       color: AppColors.accentPrimary,
       icon: Icons.star,
       sessionGenerator: (getDate) => [
@@ -347,7 +347,7 @@ class ProgramTemplateLibrary {
           exercises: [
             WorkoutExercise(
               exerciseId: 'hb_atg_squat',
-              exerciseName: 'HB ATG Squat',
+              exerciseName: 'High Bar Deep Squat',
               primaryMuscle: 'Chân',
               orderIndex: 1,
               sets: [
@@ -369,7 +369,7 @@ class ProgramTemplateLibrary {
             ),
             WorkoutExercise(
               exerciseId: 'rdl',
-              exerciseName: 'Romanian Deadlift (RDL)',
+              exerciseName: 'Romanian Deadlift',
               primaryMuscle: 'Chân',
               supersetGroup: 'SS1',
               orderIndex: 3,
@@ -440,7 +440,7 @@ class ProgramTemplateLibrary {
             ),
             WorkoutExercise(
               exerciseId: 'db_incline_bp',
-              exerciseName: 'DB Incline Bench Press',
+              exerciseName: 'Incline Dumbbell Bench Press',
               primaryMuscle: 'Ngực',
               orderIndex: 2,
               sets: [
@@ -517,7 +517,7 @@ class ProgramTemplateLibrary {
           exercises: [
             WorkoutExercise(
               exerciseId: 'hb_atg_squat',
-              exerciseName: 'HB ATG Squat',
+              exerciseName: 'High Bar Deep Squat',
               primaryMuscle: 'Chân',
               orderIndex: 1,
               sets: [
@@ -527,7 +527,7 @@ class ProgramTemplateLibrary {
             ),
             WorkoutExercise(
               exerciseId: 'rdl',
-              exerciseName: 'Romanian Deadlift (RDL)',
+              exerciseName: 'Romanian Deadlift',
               primaryMuscle: 'Chân',
               orderIndex: 2,
               sets: [
@@ -547,7 +547,7 @@ class ProgramTemplateLibrary {
           exercises: [
             WorkoutExercise(
               exerciseId: 'db_incline_bp',
-              exerciseName: 'DB Incline Bench Press',
+              exerciseName: 'Incline Dumbbell Bench Press',
               primaryMuscle: 'Ngực',
               orderIndex: 1,
               sets: [
@@ -684,7 +684,7 @@ class ProgramTemplateLibrary {
           exercises: [
             WorkoutExercise(
               exerciseId: 'hb_atg_squat',
-              exerciseName: 'HB ATG Squat',
+              exerciseName: 'High Bar Deep Squat',
               primaryMuscle: 'Chân',
               orderIndex: 1,
               sets: [
@@ -694,7 +694,7 @@ class ProgramTemplateLibrary {
             ),
             WorkoutExercise(
               exerciseId: 'rdl',
-              exerciseName: 'Romanian Deadlift (RDL)',
+              exerciseName: 'Romanian Deadlift',
               primaryMuscle: 'Chân',
               orderIndex: 2,
               sets: [
@@ -764,7 +764,7 @@ class ProgramTemplateLibrary {
           exercises: [
             WorkoutExercise(
               exerciseId: 'hb_atg_squat',
-              exerciseName: 'HB ATG Squat',
+              exerciseName: 'High Bar Deep Squat',
               primaryMuscle: 'Chân',
               orderIndex: 1,
               sets: [
@@ -774,7 +774,7 @@ class ProgramTemplateLibrary {
             ),
             WorkoutExercise(
               exerciseId: 'rdl',
-              exerciseName: 'Romanian Deadlift (RDL)',
+              exerciseName: 'Romanian Deadlift',
               primaryMuscle: 'Chân',
               orderIndex: 2,
               sets: [
@@ -794,7 +794,7 @@ class ProgramTemplateLibrary {
           exercises: [
             WorkoutExercise(
               exerciseId: 'db_incline_bp',
-              exerciseName: 'DB Incline Bench Press',
+              exerciseName: 'Incline Dumbbell Bench Press',
               primaryMuscle: 'Ngực',
               orderIndex: 1,
               sets: [
@@ -871,7 +871,7 @@ class ProgramTemplateLibrary {
           exercises: [
             WorkoutExercise(
               exerciseId: 'hb_atg_squat',
-              exerciseName: 'HB ATG Squat',
+              exerciseName: 'High Bar Deep Squat',
               primaryMuscle: 'Chân',
               orderIndex: 1,
               sets: [
@@ -911,7 +911,7 @@ class ProgramTemplateLibrary {
             ),
             WorkoutExercise(
               exerciseId: 'db_incline_bp',
-              exerciseName: 'DB Incline Bench Press',
+              exerciseName: 'Incline Dumbbell Bench Press',
               primaryMuscle: 'Ngực',
               orderIndex: 2,
               sets: [
@@ -981,7 +981,7 @@ class ProgramTemplateLibrary {
           exercises: [
             WorkoutExercise(
               exerciseId: 'hb_atg_squat',
-              exerciseName: 'HB ATG Squat',
+              exerciseName: 'High Bar Deep Squat',
               primaryMuscle: 'Chân',
               orderIndex: 1,
               sets: [
@@ -1052,7 +1052,7 @@ class ProgramTemplateLibrary {
             ),
             WorkoutExercise(
               exerciseId: 'rdl',
-              exerciseName: 'Romanian Deadlift (RDL)',
+              exerciseName: 'Romanian Deadlift',
               primaryMuscle: 'Chân',
               orderIndex: 2,
               sets: [
@@ -1089,7 +1089,7 @@ class ProgramTemplateLibrary {
           exercises: [
             WorkoutExercise(
               exerciseId: 'hb_atg_squat',
-              exerciseName: 'HB ATG Squat',
+              exerciseName: 'High Bar Deep Squat',
               primaryMuscle: 'Chân',
               orderIndex: 1,
               sets: [
@@ -1129,7 +1129,7 @@ class ProgramTemplateLibrary {
             ),
             WorkoutExercise(
               exerciseId: 'rdl',
-              exerciseName: 'Romanian Deadlift (RDL)',
+              exerciseName: 'Romanian Deadlift',
               primaryMuscle: 'Chân',
               orderIndex: 2,
               sets: [

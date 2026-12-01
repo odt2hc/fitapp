@@ -4,6 +4,7 @@ import 'package:archive/archive.dart';
 import 'package:excel/excel.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
+import '../core/utils/exercise_classifier.dart';
 import '../core/utils/file_download_helper.dart';
 import '../core/utils/fitness_calculators.dart';
 import '../models/client.dart';
@@ -135,7 +136,7 @@ class ExcelExportImportService {
           TextCellValue('T2'),
           TextCellValue(DateFormat('dd/MM/yyyy').format(DateTime.now())),
           const IntCellValue(60),
-          TextCellValue('HB ATG Squat (Mẫu khởi tạo)'),
+          TextCellValue('High Bar Deep Squat (Mẫu khởi tạo)'),
           TextCellValue('Chân'),
           const IntCellValue(1),
           const DoubleCellValue(60.0),
@@ -262,13 +263,13 @@ class ExcelExportImportService {
       // Dữ liệu mẫu tham chiếu chuẩn hoá: Tuần 1 (3 buổi) kèm ngày và thời gian tập
       final sampleRows = [
         // Buổi 1 (T2) - 60 phút
-        [1, 1, 'T2', '18/11/2026', 60, 'HB ATG Squat', 'Chân', 1, 60.0, 8, '@7', 'Hoàn thành', 'Khởi động chuẩn form ATG, mở gối'],
-        [1, 1, 'T2', '18/11/2026', 60, 'HB ATG Squat', 'Chân', 2, 70.0, 6, '@8', 'Hoàn thành', 'Sâu ATG chuẩn'],
-        [1, 1, 'T2', '18/11/2026', 60, 'HB ATG Squat', 'Chân', 3, 75.0, 6, '@8.5', 'Hoàn thành', 'Top set, giữ thân người vững'],
+        [1, 1, 'T2', '18/11/2026', 60, 'High Bar Deep Squat', 'Chân', 1, 60.0, 8, '@7', 'Hoàn thành', 'Khởi động chuẩn form ATG, mở gối'],
+        [1, 1, 'T2', '18/11/2026', 60, 'High Bar Deep Squat', 'Chân', 2, 70.0, 6, '@8', 'Hoàn thành', 'Sâu ATG chuẩn'],
+        [1, 1, 'T2', '18/11/2026', 60, 'High Bar Deep Squat', 'Chân', 3, 75.0, 6, '@8.5', 'Hoàn thành', 'Top set, giữ thân người vững'],
         [1, 1, 'T2', '18/11/2026', 60, 'Barbell Bench Press', 'Ngực', 1, 50.0, 8, '@7', 'Hoàn thành', 'Khóa vai chắc, hạ ngực kiểm soát'],
         [1, 1, 'T2', '18/11/2026', 60, 'Barbell Bench Press', 'Ngực', 2, 55.0, 6, '@8', 'Hoàn thành', 'Đẩy đều 2 tay'],
-        [1, 1, 'T2', '18/11/2026', 60, 'Romanian Deadlift (RDL)', 'Chân', 1, 50.0, 10, '@7.5', 'Hoàn thành', 'Căng đùi sau, lưng thẳng'],
-        [1, 1, 'T2', '18/11/2026', 60, 'Romanian Deadlift (RDL)', 'Chân', 2, 60.0, 8, '@8', 'Hoàn thành', 'Khóa hông tốt'],
+        [1, 1, 'T2', '18/11/2026', 60, 'Romanian Deadlift', 'Chân', 1, 50.0, 10, '@7.5', 'Hoàn thành', 'Căng đùi sau, lưng thẳng'],
+        [1, 1, 'T2', '18/11/2026', 60, 'Romanian Deadlift', 'Chân', 2, 60.0, 8, '@8', 'Hoàn thành', 'Khóa hông tốt'],
 
         // Buổi 2 (T4) - 55 phút
         [1, 2, 'T4', '20/11/2026', 55, 'Lat Pulldown', 'Lưng', 1, 40.0, 10, '@7', 'Hoàn thành', 'Kéo chạm ngực trên, siết xô'],
@@ -281,8 +282,8 @@ class ExcelExportImportService {
         // Buổi 3 (T6) - 60 phút
         [1, 3, 'T6', '22/11/2026', 60, 'Conventional Deadlift', 'Lưng', 1, 80.0, 6, '@7.5', 'Hoàn thành', 'Gồng lats khóa tạ, kéo dứt khoát'],
         [1, 3, 'T6', '22/11/2026', 60, 'Conventional Deadlift', 'Lưng', 2, 90.0, 5, '@8.5', 'Hoàn thành', 'Khóa hông dứt khoát'],
-        [1, 3, 'T6', 'DB Incline Bench Press', 'Ngực', 1, 20.0, 10, '@8', 'Hoàn thành', 'Góc dốc 30 độ'],
-        [1, 3, 'T6', 'DB Incline Bench Press', 'Ngực', 2, 22.5, 8, '@8.5', 'Hoàn thành', 'Căng ngực trên'],
+        [1, 3, 'T6', 'Incline Dumbbell Bench Press', 'Ngực', 1, 20.0, 10, '@8', 'Hoàn thành', 'Góc dốc 30 độ'],
+        [1, 3, 'T6', 'Incline Dumbbell Bench Press', 'Ngực', 2, 22.5, 8, '@8.5', 'Hoàn thành', 'Căng ngực trên'],
         [1, 3, 'T6', 'Hanging Leg Raise', 'Bụng', 1, 0.0, 12, '@8', 'Hoàn thành', 'Cuộn hông chuẩn'],
         [1, 3, 'T6', 'Hanging Leg Raise', 'Bụng', 2, 0.0, 10, '@8.5', 'Hoàn thành', 'Không đung đưa người'],
       ];
@@ -544,10 +545,15 @@ class ExcelExportImportService {
       final weekVal = _parseInt(row, colWeek, fallback: 1);
       final sessionVal = _parseInt(row, colSession, fallback: 1);
       final dayVal = _parseString(row, colDay, fallback: sessionVal == 1 ? 'T2' : (sessionVal == 2 ? 'T4' : 'T6'));
-      final exName = _parseString(row, colExercise, fallback: '');
-      if (exName.trim().isEmpty) continue;
+      final rawExName = _parseString(row, colExercise, fallback: '');
+      if (rawExName.trim().isEmpty) continue;
+      final exName = ExerciseClassifier.cleanExerciseName(rawExName);
 
-      final muscleVal = _parseString(row, colMuscle, fallback: _inferMuscleGroup(exName));
+      final parsedMuscle = _parseString(row, colMuscle, fallback: '');
+      final muscleVal = (parsedMuscle.trim().isNotEmpty &&
+              parsedMuscle.trim() != 'Toàn thân')
+          ? parsedMuscle.trim()
+          : ExerciseClassifier.inferMuscleGroup(exName);
       final setNum = _parseInt(row, colSet, fallback: 1);
       final weightKg = _parseWeightString(_getCellValueString(colWeight < row.length ? row[colWeight] : null));
       final reps = _parseInt(row, colReps, fallback: 8);
@@ -1006,16 +1012,17 @@ class ExcelExportImportService {
           currentAcc.addCoachingExercise(currentEx);
         }
 
-        final muscle = _inferMuscleGroup(exName);
+        final cleanedExName = ExerciseClassifier.cleanExerciseName(exName);
+        final muscle = ExerciseClassifier.inferMuscleGroup(cleanedExName);
         declaredSets = setsVal;
         currentEx = _CoachingExerciseAccumulator(
-          exerciseName: exName,
+          exerciseName: cleanedExName,
           primaryMuscle: muscle,
           orderIndex: (currentAcc.exercises.length) + 1,
         );
 
         if (noteStr.isNotEmpty) {
-          currentAcc.addNote(exName, noteStr);
+          currentAcc.addNote(cleanedExName, noteStr);
         }
 
         currentEx.addSet(WorkoutSet(
@@ -1079,41 +1086,6 @@ class ExcelExportImportService {
   // =========================================================================
   // HELPER PARSERS AN TOÀN CHO CELL VALUE & CÁC TRƯỜNG DỮ LIỆU
   // =========================================================================
-  static String _inferMuscleGroup(String name) {
-    final lower = name.toLowerCase();
-    if (lower.contains('squat') || lower.contains('rdl') || lower.contains('deadlift') ||
-        lower.contains(' dl') || lower.startsWith('dl') || lower.contains('lunge') ||
-        lower.contains('leg') || lower.contains('bss') || lower.contains('bbs') ||
-        lower.contains('hack') || lower.contains('hip thurst') || lower.contains('hip thrust') ||
-        lower.contains('abd') || lower.contains('chân') || lower.contains('đùi') || lower.contains('mông')) {
-      return 'Chân';
-    }
-    if (lower.contains('bench') || lower.contains(' bp') || lower.startsWith('bp') ||
-        lower.contains('chest') || lower.contains('fly') || lower.contains('push up') ||
-        lower.contains('incline') || lower.contains('inc ') || lower.contains('ngực') || lower.contains('dip')) {
-      return 'Ngực';
-    }
-    if (lower.contains('pull') || lower.contains('row') || lower.contains('lat') ||
-        lower.contains('chin') || lower.contains('xô') || lower.contains('lưng') ||
-        lower.contains('hyperextension')) {
-      return 'Lưng';
-    }
-    if (lower.contains('press') || lower.contains('thurster') || lower.contains('thruster') ||
-        lower.contains('overhead') || lower.contains('ohp') || lower.contains('facepull') ||
-        lower.contains('lateral') || lower.contains('delt') || lower.contains('vai')) {
-      return 'Vai';
-    }
-    if (lower.contains('curl') || lower.contains('tricep') || lower.contains('bicep') ||
-        lower.contains('tay') || lower.contains('cẳng tay')) {
-      return 'Tay';
-    }
-    if (lower.contains('plank') || lower.contains('crunch') || lower.contains('abs') ||
-        lower.contains('core') || lower.contains('bụng')) {
-      return 'Bụng';
-    }
-    return 'Toàn thân';
-  }
-
   static double _parseWeightString(String? str) {
     if (str == null || str.isEmpty || str == '-') return 0.0;
     final trimmed = str.trim();
@@ -2179,10 +2151,12 @@ class _SessionAccumulator {
     required String rpe,
     required bool isCompleted,
   }) {
+    final cleanedName = ExerciseClassifier.cleanExerciseName(exerciseName);
+    final exKey = ExerciseClassifier.canonicalExerciseKey(cleanedName);
     final exAcc = exercises.putIfAbsent(
-      exerciseName,
+      exKey,
       () => _ExerciseAccumulator(
-        exerciseName: exerciseName,
+        exerciseName: cleanedName,
         primaryMuscle: primaryMuscle,
         orderIndex: exercises.length + 1,
       ),
@@ -2198,10 +2172,13 @@ class _SessionAccumulator {
   }
 
   void addCoachingExercise(_CoachingExerciseAccumulator coachingEx) {
+    final cleanedName =
+        ExerciseClassifier.cleanExerciseName(coachingEx.exerciseName);
+    final exKey = ExerciseClassifier.canonicalExerciseKey(cleanedName);
     final exAcc = exercises.putIfAbsent(
-      coachingEx.exerciseName,
+      exKey,
       () => _ExerciseAccumulator(
-        exerciseName: coachingEx.exerciseName,
+        exerciseName: cleanedName,
         primaryMuscle: coachingEx.primaryMuscle,
         orderIndex: exercises.length + 1,
       ),

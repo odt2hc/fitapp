@@ -918,14 +918,30 @@ class FirestoreService {
   static final Set<String> _hiddenExerciseNames = {};
   static StreamSubscription? _blacklistSub;
 
+  static bool _isExerciseHidden(String rawName) {
+    final lower = rawName.toLowerCase().trim();
+    final canonical = ExerciseClassifier.canonicalExerciseKey(rawName);
+    return _hiddenExerciseNames.contains(lower) ||
+        (canonical.isNotEmpty && _hiddenExerciseNames.contains(canonical));
+  }
+
+  static void _deduplicateCachedExercises() {
+    final deduped = ExerciseClassifier.deduplicateExercises(
+      _cachedExercises.where((e) => !_isExerciseHidden(e.name)).toList(),
+    );
+    _cachedExercises
+      ..clear()
+      ..addAll(deduped);
+  }
+
   static List<Exercise> get cachedExercises =>
-      List.unmodifiable(_cachedExercises.where((e) => !_hiddenExerciseNames.contains(e.name.toLowerCase().trim())));
+      List.unmodifiable(_cachedExercises.where((e) => !_isExerciseHidden(e.name)));
   static final StreamController<List<Exercise>> _exercisesStreamController = StreamController<List<Exercise>>.broadcast();
 
   static void _notifyExercisesUpdated() {
     if (!_exercisesStreamController.isClosed) {
       final visibleList = _cachedExercises
-          .where((e) => !_hiddenExerciseNames.contains(e.name.toLowerCase().trim()))
+          .where((e) => !_isExerciseHidden(e.name))
           .toList();
       _exercisesStreamController.add(List.unmodifiable(visibleList));
     }
@@ -946,10 +962,15 @@ class FirestoreService {
             _hiddenExerciseNames.clear();
             for (final name in raw) {
               if (name != null && name.toString().trim().isNotEmpty) {
-                _hiddenExerciseNames.add(name.toString().toLowerCase().trim());
+                final str = name.toString().toLowerCase().trim();
+                _hiddenExerciseNames.add(str);
+                final canonical = ExerciseClassifier.canonicalExerciseKey(str);
+                if (canonical.isNotEmpty) {
+                  _hiddenExerciseNames.add(canonical);
+                }
               }
             }
-            _cachedExercises.removeWhere((e) => _hiddenExerciseNames.contains(e.name.toLowerCase().trim()));
+            _deduplicateCachedExercises();
             _notifyExercisesUpdated();
           }
         }
@@ -983,10 +1004,13 @@ class FirestoreService {
               final list = snap.docs.map((doc) => Exercise.fromFirestore(doc)).toList();
               if (list.isNotEmpty) {
                 for (final ex in list) {
-                  if (_hiddenExerciseNames.contains(ex.name.toLowerCase().trim())) {
+                  if (_isExerciseHidden(ex.name)) {
                     continue;
                   }
-                  final idx = _cachedExercises.indexWhere((x) => x.id == ex.id);
+                  final canonical = ExerciseClassifier.canonicalExerciseKey(ex.name);
+                  final idx = _cachedExercises.indexWhere((x) =>
+                      x.id == ex.id ||
+                      ExerciseClassifier.canonicalExerciseKey(x.name) == canonical);
                   if (idx >= 0) {
                     _cachedExercises[idx] = ex;
                   } else {
@@ -994,7 +1018,7 @@ class FirestoreService {
                   }
                 }
               }
-              _cachedExercises.removeWhere((e) => _hiddenExerciseNames.contains(e.name.toLowerCase().trim()));
+              _deduplicateCachedExercises();
               _notifyExercisesUpdated();
             }, onError: (e) {
               print('Firestore getExercisesStream notice: $e');
@@ -1006,7 +1030,7 @@ class FirestoreService {
 
     return Stream<List<Exercise>>.multi((controller) {
       final visibleList = _cachedExercises
-          .where((e) => !_hiddenExerciseNames.contains(e.name.toLowerCase().trim()))
+          .where((e) => !_isExerciseHidden(e.name))
           .toList();
       controller.add(List.unmodifiable(visibleList));
       final sub = _exercisesStreamController.stream.listen((list) {
@@ -1016,11 +1040,16 @@ class FirestoreService {
     });
   }
 
-  /// Thêm bài tập mới vào thư viện (cập nhật tức thì vào Cache & Firestore)
+  /// Thêm bài tập mới vào thư viện (tự động chuẩn hoá tên & gộp nếu trùng bài tập sẵn có)
   Future<void> addExercise(Exercise exercise) async {
-    final key = exercise.name.toLowerCase().trim();
-    if (_hiddenExerciseNames.contains(key)) {
-      _hiddenExerciseNames.remove(key);
+    final cleanedName = ExerciseClassifier.cleanExerciseName(exercise.name);
+    final canonicalKey = ExerciseClassifier.canonicalExerciseKey(cleanedName);
+    final rawLower = exercise.name.toLowerCase().trim();
+
+    if (_hiddenExerciseNames.contains(rawLower) ||
+        _hiddenExerciseNames.contains(canonicalKey)) {
+      _hiddenExerciseNames.remove(rawLower);
+      _hiddenExerciseNames.remove(canonicalKey);
       try {
         await _db.collection('system_config').doc('exercise_blacklist').set({
           'deleted_names': _hiddenExerciseNames.toList(),
@@ -1029,19 +1058,36 @@ class FirestoreService {
       } catch (_) {}
     }
 
-    final idx = _cachedExercises.indexWhere((e) => e.id == exercise.id);
-    if (idx >= 0) {
-      _cachedExercises[idx] = exercise;
+    final existingIdx = _cachedExercises.indexWhere((e) =>
+        e.id == exercise.id ||
+        ExerciseClassifier.canonicalExerciseKey(e.name) == canonicalKey);
+
+    final resolvedId = existingIdx >= 0 ? _cachedExercises[existingIdx].id : exercise.id;
+    final normalizedExercise = Exercise(
+      id: resolvedId,
+      name: cleanedName,
+      vietnameseName: (exercise.vietnameseName != null && exercise.vietnameseName!.trim().isNotEmpty)
+          ? exercise.vietnameseName!.trim()
+          : ExerciseClassifier.inferVietnameseName(cleanedName),
+      primaryMuscle: exercise.primaryMuscle,
+      secondaryMuscles: exercise.secondaryMuscles,
+      equipment: exercise.equipment,
+      category: exercise.category,
+    );
+
+    if (existingIdx >= 0) {
+      _cachedExercises[existingIdx] = normalizedExercise;
     } else {
-      _cachedExercises.insert(0, exercise);
+      _cachedExercises.insert(0, normalizedExercise);
     }
+    _deduplicateCachedExercises();
     _notifyExercisesUpdated();
 
     try {
       await _db
           .collection('exercise_library')
-          .doc(exercise.id)
-          .set(exercise.toMap(), SetOptions(merge: true));
+          .doc(normalizedExercise.id)
+          .set(normalizedExercise.toMap(), SetOptions(merge: true));
     } catch (e) {
       print('Lưu Exercise Firestore notice: $e');
     }
@@ -1062,8 +1108,12 @@ class FirestoreService {
     }
     if (targetName != null && targetName.trim().isNotEmpty) {
       _hiddenExerciseNames.add(targetName.toLowerCase().trim());
+      final canonical = ExerciseClassifier.canonicalExerciseKey(targetName);
+      if (canonical.isNotEmpty) {
+        _hiddenExerciseNames.add(canonical);
+      }
     }
-    _cachedExercises.removeWhere((e) => _hiddenExerciseNames.contains(e.name.toLowerCase().trim()));
+    _cachedExercises.removeWhere((e) => _isExerciseHidden(e.name));
     _notifyExercisesUpdated();
 
     try {
@@ -1088,10 +1138,11 @@ class FirestoreService {
         final List<dynamic> list = json.decode(jsonString);
         for (final item in list) {
           final ex = Exercise.fromMap(item as Map<String, dynamic>);
-          if (!_hiddenExerciseNames.contains(ex.name.toLowerCase().trim())) {
+          if (!_isExerciseHidden(ex.name)) {
             _cachedExercises.add(ex);
           }
         }
+        _deduplicateCachedExercises();
         _notifyExercisesUpdated();
       }
 
@@ -1178,20 +1229,32 @@ class FirestoreService {
 
     await seedExercisesIfNeeded();
 
-    final existingKeys = _cachedExercises.map((e) => e.name.toLowerCase().trim()).toSet();
+    final existingKeys = _cachedExercises
+        .map((e) => ExerciseClassifier.canonicalExerciseKey(e.name))
+        .toSet();
     final List<Exercise> newlyLearned = [];
 
     for (final s in sessions) {
       for (final ex in s.exercises) {
         final rawName = ex.exerciseName.trim();
-        final key = rawName.toLowerCase();
-        if (key.isEmpty || key.contains('cardio') || key == 'bài tập' || key == 'exercise') {
+        final lower = rawName.toLowerCase();
+        if (lower.isEmpty ||
+            lower.contains('cardio') ||
+            lower == 'bài tập' ||
+            lower == 'exercise' ||
+            _isExerciseHidden(rawName)) {
           continue;
         }
 
-        if (!existingKeys.contains(key)) {
-          existingKeys.add(key);
-          final learned = ExerciseClassifier.classifyExercise(rawName, fallbackMuscle: ex.primaryMuscle);
+        final canonicalKey = ExerciseClassifier.canonicalExerciseKey(rawName);
+        if (canonicalKey.isEmpty) continue;
+
+        if (!existingKeys.contains(canonicalKey)) {
+          existingKeys.add(canonicalKey);
+          final learned = ExerciseClassifier.classifyExercise(
+            rawName,
+            fallbackMuscle: ex.primaryMuscle,
+          );
           newlyLearned.add(learned);
         }
       }
@@ -1199,6 +1262,7 @@ class FirestoreService {
 
     if (newlyLearned.isNotEmpty) {
       _cachedExercises.addAll(newlyLearned);
+      _deduplicateCachedExercises();
       _notifyExercisesUpdated();
 
       try {

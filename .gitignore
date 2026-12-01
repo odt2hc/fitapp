@@ -45,3 +45,7 @@ app.*.map.json
 *.apk
 *.ipa
 ota_releases/*.apk
+hosting_public/
+
+# Local GitHub Personal Access Token (never commit)
+/token

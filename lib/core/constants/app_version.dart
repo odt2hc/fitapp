@@ -1,14 +1,18 @@
 /// Thông số phiên bản ứng dụng chuẩn hoá cho FitApp
-/// Được cập nhật đồng bộ với pubspec.yaml (version: 1.6.0+20)
+/// Được cập nhật đồng bộ với pubspec.yaml (version: 1.7.2+23)
 class AppVersion {
-  static const String versionName = '1.6.0';
-  static const int buildNumber = 20;
-  static const String releaseDate = '26/11/2026';
+  static const String versionName = '1.7.2';
+  static const int buildNumber = 23;
+  static const String releaseDate = '01/12/2026';
 
-  /// Địa chỉ máy chủ OTA nội bộ mặc định (có thể ghi đè linh hoạt qua trường downloadUrl trên Firestore)
-  static const String otaServerBaseUrl = 'http://192.168.88.228:8089';
+  /// Kho lưu trữ GitHub phát hành OTA Cloud 24/7 (miễn phí, HTTPS CDN toàn cầu)
+  static const String githubOwnerRepo = 'odt2hc/fitapp';
+
+  /// Địa chỉ máy chủ OTA Cloud 24/7 (GitHub Releases - hoạt động kể cả khi tắt máy local)
+  static const String otaServerBaseUrl =
+      'https://github.com/$githubOwnerRepo/releases/latest/download';
   static const String defaultDownloadUrl =
-      '$otaServerBaseUrl/FitApp-v$versionName-release.apk';
+      'https://github.com/$githubOwnerRepo/releases/download/v$versionName/FitApp-v$versionName-release.apk';
 
   /// Dòng hiển thị phiên bản chuẩn
   static const String formatted = 'v$versionName (Build $buildNumber)';

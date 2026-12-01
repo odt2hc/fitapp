@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
+import '../core/utils/exercise_classifier.dart';
 import '../models/exercise.dart';
 import '../services/firestore_service.dart';
 
@@ -254,17 +255,23 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
                     );
                   }
 
-                  var exercises = snapshot.data ?? [];
+                  var exercises = ExerciseClassifier.deduplicateExercises(
+                    snapshot.data ?? [],
+                  );
 
                   // Filter by muscle
                   if (_selectedMuscle != 'Tất cả') {
                     exercises = exercises.where((e) => e.primaryMuscle == _selectedMuscle).toList();
                   }
 
-                  // Filter by search query
+                  // Filter by search query (hỗ trợ cả tìm bằng viết tắt)
                   if (_searchQuery.isNotEmpty) {
+                    final expandedQuery =
+                        ExerciseClassifier.cleanExerciseName(_searchQuery).toLowerCase();
                     exercises = exercises.where((e) {
-                      final nameMatch = e.name.toLowerCase().contains(_searchQuery);
+                      final nameMatch = e.name.toLowerCase().contains(_searchQuery) ||
+                          (expandedQuery.isNotEmpty &&
+                              e.name.toLowerCase().contains(expandedQuery));
                       final vnMatch = (e.vietnameseName ?? '').toLowerCase().contains(_searchQuery);
                       final equipMatch = e.equipment.toLowerCase().contains(_searchQuery);
                       final catMatch = e.category.toLowerCase().contains(_searchQuery);
@@ -628,8 +635,8 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
                                 style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
                               ),
                               onPressed: () async {
-                                final name = nameCtrl.text.trim();
-                                if (name.isEmpty) {
+                                final rawName = nameCtrl.text.trim();
+                                if (rawName.isEmpty) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
                                       content: Text('Vui lòng nhập tên bài tập!'),
@@ -639,6 +646,7 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
                                   return;
                                 }
 
+                                final name = ExerciseClassifier.cleanExerciseName(rawName);
                                 HapticFeedback.mediumImpact();
 
                                 final secMuscles = secMusclesCtrl.text
@@ -655,7 +663,7 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
                                   name: name,
                                   vietnameseName: vnNameCtrl.text.trim().isNotEmpty
                                       ? vnNameCtrl.text.trim()
-                                      : null,
+                                      : ExerciseClassifier.inferVietnameseName(name),
                                   primaryMuscle: selectedMuscle,
                                   secondaryMuscles: secMuscles,
                                   equipment: selectedEquipment,

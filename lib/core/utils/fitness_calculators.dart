@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/biometrics.dart';
 import '../../models/workout_session.dart';
 import '../../models/workout_set.dart';
+import 'exercise_classifier.dart';
 
 /// Điểm dữ liệu lịch sử và dự phóng 1RM
 class OneRmHistoryPoint {
@@ -185,6 +186,9 @@ class FitnessCalculators {
   }
 
   static bool isExerciseMatch(String exName, String targetName) {
+    final ca = ExerciseClassifier.canonicalExerciseKey(exName);
+    final cb = ExerciseClassifier.canonicalExerciseKey(targetName);
+    if (ca.isNotEmpty && ca == cb) return true;
     final a = exName.toLowerCase().trim();
     final b = targetName.toLowerCase().trim();
     if (a == b) return true;
