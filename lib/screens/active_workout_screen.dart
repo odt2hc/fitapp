@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/constants/app_colors.dart';
+import '../core/utils/workout_recommendation_engine.dart';
 import '../core/utils/workout_session_helper.dart';
 import '../models/client.dart';
 import '../models/workout_session.dart';
@@ -436,11 +437,17 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
   void _swapExercise(int exIdx) {
     if (_isReadOnly) return;
     final currentEx = _session.exercises[exIdx];
+    final recentSessions = Provider.of<FirestoreService>(context, listen: false)
+        .getActiveProgramCachedSessions(widget.client.id, widget.programId);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => ExercisePickerModal(
+        currentSessionExercises: _session.exercises,
+        currentSession: _session,
+        recentProgramSessions: recentSessions,
+        isSwapMode: true,
         onExerciseSelected: (Exercise newEx) {
           setState(() {
             _session.exercises[exIdx] = WorkoutExercise(
@@ -469,13 +476,79 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
     );
   }
 
-  void _openExercisePicker() {
+  void _addComboExercises(List<Exercise> selectedList, {String? supersetGroup}) {
+    if (_isReadOnly || selectedList.isEmpty) return;
+    final existingIds = _session.exercises.map((e) => e.exerciseId).where((id) => id.isNotEmpty).toSet();
+    final existingKeys = _session.exercises
+        .map((e) => WorkoutRecommendationEngine.canonicalKey(e.exerciseName))
+        .toSet();
+
+    int addedCount = 0;
+    setState(() {
+      for (final ex in selectedList) {
+        final key = WorkoutRecommendationEngine.canonicalKey(ex.name);
+        if ((ex.id.isNotEmpty && existingIds.contains(ex.id)) || existingKeys.contains(key)) {
+          continue;
+        }
+        existingIds.add(ex.id);
+        existingKeys.add(key);
+        addedCount++;
+        _session.exercises.add(
+          WorkoutExercise(
+            exerciseId: ex.id,
+            exerciseName: ex.name,
+            primaryMuscle: ex.primaryMuscle,
+            supersetGroup: supersetGroup,
+            orderIndex: _session.exercises.length + 1,
+            sets: [
+              WorkoutSet(
+                setNumber: 1,
+                weightKg: 20.0,
+                reps: 10,
+                rpe: '@8',
+                isCompleted: false,
+              ),
+            ],
+          ),
+        );
+      }
+      _session.recalculateVolume();
+    });
+    if (addedCount > 0) {
+      _autoSaveSession();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.bgCard,
+          duration: const Duration(seconds: 2),
+          content: Text(
+            supersetGroup != null
+                ? 'Đã thêm chuỗi Superset ($addedCount bài) [$supersetGroup] vào buổi tập!'
+                : 'Đã thêm Combo $addedCount bài tập vào buổi!',
+            style: const TextStyle(color: AppColors.accentPrimary, fontWeight: FontWeight.bold),
+          ),
+        ),
+      );
+    }
+  }
+
+  void _openExercisePicker({
+    int? initialTabIndex,
+    ComboCategory initialComboFilter = ComboCategory.all,
+  }) {
     if (_isReadOnly) return;
+    final recentSessions = Provider.of<FirestoreService>(context, listen: false)
+        .getActiveProgramCachedSessions(widget.client.id, widget.programId);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => ExercisePickerModal(
+        currentSessionExercises: _session.exercises,
+        currentSession: _session,
+        recentProgramSessions: recentSessions,
+        initialTabIndex: initialTabIndex,
+        initialComboFilter: initialComboFilter,
+        onComboSelected: _addComboExercises,
         onExerciseSelected: (Exercise selectedEx) {
           setState(() {
             _session.exercises.add(
@@ -500,6 +573,43 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
           _autoSaveSession();
         },
       ),
+    );
+  }
+
+  Widget _buildQuickSmartActions() {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      alignment: WrapAlignment.center,
+      children: [
+        ActionChip(
+          avatar: const Icon(Icons.auto_awesome, size: 15, color: AppColors.accentPrimary),
+          label: const Text('Gợi ý bài tiếp', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+          backgroundColor: AppColors.bgCard,
+          side: BorderSide(color: AppColors.accentPrimary.withOpacity(0.5)),
+          onPressed: () => _openExercisePicker(initialTabIndex: 0),
+        ),
+        ActionChip(
+          avatar: const Icon(Icons.layers_outlined, size: 15, color: AppColors.accentSecondary),
+          label: const Text('Combo Thân trên', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+          backgroundColor: AppColors.bgCard,
+          side: BorderSide(color: AppColors.accentSecondary.withOpacity(0.5)),
+          onPressed: () => _openExercisePicker(
+            initialTabIndex: 1,
+            initialComboFilter: ComboCategory.upper,
+          ),
+        ),
+        ActionChip(
+          avatar: const Icon(Icons.directions_run, size: 15, color: Color(0xFF42A5F5)),
+          label: const Text('Combo Thân dưới', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+          backgroundColor: AppColors.bgCard,
+          side: BorderSide(color: const Color(0xFF42A5F5).withOpacity(0.5)),
+          onPressed: () => _openExercisePicker(
+            initialTabIndex: 1,
+            initialComboFilter: ComboCategory.lower,
+          ),
+        ),
+      ],
     );
   }
 
@@ -881,8 +991,10 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                         ),
                         if (!_isReadOnly) ...[
                           const SizedBox(height: 16),
+                          _buildQuickSmartActions(),
+                          const SizedBox(height: 12),
                           ElevatedButton.icon(
-                            onPressed: _openExercisePicker,
+                            onPressed: () => _openExercisePicker(),
                             icon: const Icon(Icons.add),
                             label: const Text('THÊM BÀI TẬP ĐẦU TIÊN'),
                           ),
@@ -895,18 +1007,27 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                     itemCount: _isReadOnly ? _session.exercises.length : _session.exercises.length + 1,
                     itemBuilder: (context, exIdx) {
                       if (exIdx == _session.exercises.length) {
-                        // Nút thêm bài tập ở cuối danh sách
+                        // Nút thêm bài tập & Gợi ý/Combo ở cuối danh sách
                         return Padding(
                           padding: const EdgeInsets.symmetric(vertical: 12.0),
-                          child: ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.bgCard,
-                              foregroundColor: AppColors.accentPrimary,
-                              side: const BorderSide(color: AppColors.accentPrimary),
-                            ),
-                            icon: const Icon(Icons.add),
-                            label: const Text('THÊM BÀI TẬP TỪ THƯ VIỆN'),
-                            onPressed: _openExercisePicker,
+                          child: Column(
+                            children: [
+                              _buildQuickSmartActions(),
+                              const SizedBox(height: 10),
+                              SizedBox(
+                                width: double.infinity,
+                                child: ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.bgCard,
+                                    foregroundColor: AppColors.accentPrimary,
+                                    side: const BorderSide(color: AppColors.accentPrimary),
+                                  ),
+                                  icon: const Icon(Icons.add),
+                                  label: const Text('THÊM BÀI TẬP TỪ THƯ VIỆN'),
+                                  onPressed: () => _openExercisePicker(),
+                                ),
+                              ),
+                            ],
                           ),
                         );
                       }

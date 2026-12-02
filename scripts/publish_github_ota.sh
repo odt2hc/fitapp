@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Kịch bản 1 lệnh xuất bản APK lên GitHub Releases 24/7 (tuancnttk18/fitapp)
+# Kịch bản 1 lệnh xuất bản APK lên GitHub Releases 24/7 (odt2hc/fitapp)
 # và đồng bộ Firestore system_config/app_release sau khi xác minh tải HTTP 200.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -145,10 +145,10 @@ fs_payload = {
         "releaseNotes": {
             "arrayValue": {
                 "values": [
-                    {"stringValue": f"Nâng cấp hệ thống cập nhật trực tuyến lên GitHub Releases 24/7 HTTPS ({repo}): tải & nâng cấp qua Wi-Fi hoặc 4G/5G mọi lúc kể cả khi tắt máy tính local."},
-                    {"stringValue": "Cập nhật mục Giới thiệu ứng dụng (About): trưng bày đầy đủ các tính năng mới kèm huy hiệu MỚI và nhật ký chi tiết."},
-                    {"stringValue": "Bổ sung tab Hiệu suất (Khoa học Tập luyện): Progressive Overload, Compensation Tracking & Fatigue Management (ACWR / Deload)."},
-                    {"stringValue": "Tích hợp phân tích tương quan chéo Tập luyện × InBody & tự động mở rộng tên bài tập đầy đủ từ Excel."},
+                    {"stringValue": "Gợi ý bài tập tiếp theo & Combo Thân trên / Thân dưới thông minh: tự động tránh trùng nhóm cơ đang mỏi, cân bằng Thân trên–Thân dưới & Mặt trước–Mặt sau, kèm chuỗi Superset tập chung."},
+                    {"stringValue": "Phát hành Website trực tuyến 24/7 tại https://fitapp-pt.web.app đồng bộ hai chiều với App điện thoại qua Firebase Firestore."},
+                    {"stringValue": f"Nâng cấp hệ thống cập nhật trực tuyến Cloud OTA 24/7 qua GitHub Releases HTTPS ({repo}) cho Wi-Fi và 4G/5G."},
+                    {"stringValue": "Khoa học Tập luyện (Progressive Overload, Compensation Tracking, Fatigue Management ACWR/Deload) & Tương quan InBody."},
                 ]
             }
         },

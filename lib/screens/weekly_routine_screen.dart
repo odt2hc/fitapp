@@ -9,8 +9,10 @@ import '../models/biometrics.dart';
 import '../models/workout_session.dart';
 import '../models/workout_exercise.dart';
 import '../models/workout_set.dart';
+import '../models/exercise.dart';
 import '../models/program_template.dart';
 import '../core/utils/fitness_calculators.dart';
+import '../core/utils/workout_recommendation_engine.dart';
 import '../core/utils/workout_session_helper.dart';
 import '../services/firestore_service.dart';
 import 'active_workout_screen.dart';
@@ -3842,6 +3844,8 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
   // ==========================================
   void _showEditExercisesModal(BuildContext context, WorkoutSession session) {
     final currentExercises = List<WorkoutExercise>.from(session.exercises);
+    final programSessions = Provider.of<FirestoreService>(context, listen: false)
+        .getActiveProgramCachedSessions(widget.client.id, widget.programId);
 
     showModalBottomSheet(
       context: context,
@@ -3850,11 +3854,105 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setModalState) {
+            final balance = WorkoutRecommendationEngine.analyzeBalance(
+              currentExercises: currentExercises,
+              currentSession: session,
+              recentProgramSessions: programSessions,
+            );
+
+            void openPicker({
+              int? initialTabIndex,
+              ComboCategory initialComboFilter = ComboCategory.all,
+            }) {
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: Colors.transparent,
+                builder: (_) => ExercisePickerModal(
+                  currentSessionExercises: currentExercises,
+                  currentSession: session,
+                  recentProgramSessions: programSessions,
+                  initialTabIndex: initialTabIndex,
+                  initialComboFilter: initialComboFilter,
+                  onExerciseSelected: (exercise) {
+                    setModalState(() {
+                      currentExercises.add(
+                        WorkoutExercise(
+                          exerciseId: exercise.id,
+                          exerciseName: exercise.name,
+                          primaryMuscle: exercise.primaryMuscle,
+                          orderIndex: currentExercises.length + 1,
+                          sets: [
+                            WorkoutSet(setNumber: 1, weightKg: 40, reps: 10, rpe: '@8'),
+                            WorkoutSet(setNumber: 2, weightKg: 40, reps: 10, rpe: '@8'),
+                            WorkoutSet(setNumber: 3, weightKg: 40, reps: 10, rpe: '@8'),
+                          ],
+                        ),
+                      );
+                    });
+                  },
+                  onComboSelected: (List<Exercise> exercises, {String? supersetGroup}) {
+                    final existingIds = currentExercises
+                        .map((e) => e.exerciseId)
+                        .where((id) => id.isNotEmpty)
+                        .toSet();
+                    final existingKeys = currentExercises
+                        .map((e) => WorkoutRecommendationEngine.canonicalKey(e.exerciseName))
+                        .toSet();
+                    int added = 0;
+                    setModalState(() {
+                      for (final ex in exercises) {
+                        final key = WorkoutRecommendationEngine.canonicalKey(ex.name);
+                        if ((ex.id.isNotEmpty && existingIds.contains(ex.id)) ||
+                            existingKeys.contains(key)) {
+                          continue;
+                        }
+                        existingIds.add(ex.id);
+                        existingKeys.add(key);
+                        added++;
+                        currentExercises.add(
+                          WorkoutExercise(
+                            exerciseId: ex.id,
+                            exerciseName: ex.name,
+                            primaryMuscle: ex.primaryMuscle,
+                            supersetGroup: supersetGroup,
+                            orderIndex: currentExercises.length + 1,
+                            sets: [
+                              WorkoutSet(setNumber: 1, weightKg: 40, reps: 10, rpe: '@8'),
+                              WorkoutSet(setNumber: 2, weightKg: 40, reps: 10, rpe: '@8'),
+                              WorkoutSet(setNumber: 3, weightKg: 40, reps: 10, rpe: '@8'),
+                            ],
+                          ),
+                        );
+                      }
+                    });
+                    if (added > 0 && mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          backgroundColor: AppColors.bgCard,
+                          duration: const Duration(seconds: 2),
+                          content: Text(
+                            supersetGroup != null
+                                ? 'Đã thêm chuỗi Superset ($added bài) [$supersetGroup]!'
+                                : 'Đã thêm Combo $added bài tập vào buổi!',
+                            style: const TextStyle(
+                              color: AppColors.accentPrimary,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                ),
+              );
+            }
+
             return Material(
               color: AppColors.bgPrimary,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
               child: Container(
-                constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
+                constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -3889,6 +3987,41 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                       ],
                     ),
                     const Divider(color: AppColors.borderCard),
+                    // Live Session Balance & Fatigue Strip
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppColors.bgCard,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.borderCard),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Trên ${balance.upperPct}% / Dưới ${balance.lowerPct}%  •  Trước ${balance.anteriorPct}% / Sau ${balance.posteriorPct}%',
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            balance.coachingSummary,
+                            style: TextStyle(
+                              color: balance.fatiguedMuscles.isNotEmpty
+                                  ? AppColors.statusWarning
+                                  : AppColors.textMuted,
+                              fontSize: 11,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
                     Expanded(
                       child: currentExercises.isEmpty
                           ? const Center(
@@ -3989,7 +4122,44 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                               },
                             ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          ActionChip(
+                            avatar: const Icon(Icons.auto_awesome, size: 15, color: AppColors.accentPrimary),
+                            label: const Text('Gợi ý bài tiếp', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            backgroundColor: AppColors.bgCard,
+                            side: BorderSide(color: AppColors.accentPrimary.withOpacity(0.5)),
+                            onPressed: () => openPicker(initialTabIndex: 0),
+                          ),
+                          const SizedBox(width: 8),
+                          ActionChip(
+                            avatar: const Icon(Icons.layers_outlined, size: 15, color: AppColors.accentSecondary),
+                            label: const Text('Combo Thân trên', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            backgroundColor: AppColors.bgCard,
+                            side: BorderSide(color: AppColors.accentSecondary.withOpacity(0.5)),
+                            onPressed: () => openPicker(
+                              initialTabIndex: 1,
+                              initialComboFilter: ComboCategory.upper,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ActionChip(
+                            avatar: const Icon(Icons.directions_run, size: 15, color: Color(0xFF42A5F5)),
+                            label: const Text('Combo Thân dưới', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            backgroundColor: AppColors.bgCard,
+                            side: BorderSide(color: const Color(0xFF42A5F5).withOpacity(0.5)),
+                            onPressed: () => openPicker(
+                              initialTabIndex: 1,
+                              initialComboFilter: ComboCategory.lower,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.accentPrimary,
@@ -3998,32 +4168,7 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                       ),
                       icon: const Icon(Icons.add),
                       label: const Text('+ THÊM BÀI TẬP VÀO BUỔI', style: TextStyle(fontWeight: FontWeight.bold)),
-                      onPressed: () {
-                        showModalBottomSheet(
-                          context: context,
-                          isScrollControlled: true,
-                          backgroundColor: Colors.transparent,
-                          builder: (_) => ExercisePickerModal(
-                            onExerciseSelected: (exercise) {
-                              setModalState(() {
-                                currentExercises.add(
-                                  WorkoutExercise(
-                                    exerciseId: exercise.id,
-                                    exerciseName: exercise.name,
-                                    primaryMuscle: exercise.primaryMuscle,
-                                    orderIndex: currentExercises.length + 1,
-                                    sets: [
-                                      WorkoutSet(setNumber: 1, weightKg: 40, reps: 10, rpe: '@8'),
-                                      WorkoutSet(setNumber: 2, weightKg: 40, reps: 10, rpe: '@8'),
-                                      WorkoutSet(setNumber: 3, weightKg: 40, reps: 10, rpe: '@8'),
-                                    ],
-                                  ),
-                                );
-                              });
-                            },
-                          ),
-                        );
-                      },
+                      onPressed: () => openPicker(),
                     ),
                     const SizedBox(height: 10),
                     ElevatedButton(

@@ -83,10 +83,10 @@ class AppUpdateService {
         buildNumber: AppVersion.buildNumber,
         releaseDate: AppVersion.releaseDate,
         releaseNotes: const [
-          'Nâng cấp hệ thống cập nhật trực tuyến lên GitHub Releases 24/7 HTTPS (github.com/odt2hc/fitapp/releases): tải & nâng cấp qua Wi-Fi hoặc 4G/5G mọi lúc kể cả khi tắt máy tính local.',
-          'Cập nhật mục Giới thiệu ứng dụng (About): trưng bày đầy đủ các tính năng mới kèm huy hiệu MỚI và nhật ký chi tiết.',
-          'Bổ sung tab Hiệu suất (Khoa học Tập luyện): Progressive Overload (mục tiêu buổi tới), Compensation Tracking (cân bằng Đẩy/Kéo, Trên/Dưới, cảnh báo ego-lift) và Fatigue Management (ACWR, điểm Sẵn sàng & Deload).',
-          'Tích hợp phân tích tương quan chéo Tập luyện × InBody, gợi ý Calo/ngày theo chu kỳ tải & tự động mở rộng tên bài tập đầy đủ từ Excel.',
+          'Gợi ý bài tập tiếp theo & Combo Thân trên / Thân dưới thông minh: tự động tránh trùng nhóm cơ đang mỏi, cân bằng Thân trên–Thân dưới & Mặt trước–Mặt sau, kèm chuỗi Superset tập chung.',
+          'Phát hành Website trực tuyến 24/7 tại https://fitapp-pt.web.app đồng bộ hai chiều với App điện thoại qua Firebase Firestore.',
+          'Nâng cấp hệ thống cập nhật trực tuyến Cloud OTA 24/7 qua GitHub Releases HTTPS (odt2hc/fitapp) cho Wi-Fi và 4G/5G.',
+          'Khoa học Tập luyện (Progressive Overload, Compensation Tracking, Fatigue Management ACWR/Deload) & Tương quan InBody.',
         ],
         downloadUrl: chosenUrl,
       );

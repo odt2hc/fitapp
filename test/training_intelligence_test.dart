@@ -784,6 +784,19 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(
+        find.text('Gợi ý Bài Tiếp Theo, Combo Thân Trên/Dưới & Chuỗi Superset'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Cập nhật Online 24/7 qua Cloud HTTPS (Không cần máy local)'),
+        150,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
         find.text('Cập nhật Online 24/7 qua Cloud HTTPS (Không cần máy local)'),
         findsOneWidget,
       );

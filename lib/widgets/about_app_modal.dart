@@ -387,6 +387,18 @@ class _AboutAppModalState extends State<AboutAppModal> with SingleTickerProvider
   Widget _buildWhatsNewTab() {
     const updates = [
       _UpdateItem(
+        tag: 'GỢI Ý AI',
+        tagColor: AppColors.accentPrimary,
+        title: 'Gợi ý Bài Tiếp Theo, Combo Thân Trên/Dưới & Chuỗi Superset',
+        desc: 'Tự động tính toán thể trạng để tránh lặp nhóm cơ đang mỏi (trong buổi và buổi kế trước), đồng thời cân bằng Thân trên–Thân dưới và Mặt trước–Mặt sau ngay khi thêm bài tập vào buổi.',
+      ),
+      _UpdateItem(
+        tag: 'WEB 24/7',
+        tagColor: Color(0xFF38BDF8),
+        title: 'Phiên bản Website Trực Tuyến Tại fitapp-pt.web.app',
+        desc: 'Truy cập FitApp trên máy tính hoặc điện thoại qua https://fitapp-pt.web.app 24/7, đồng bộ trực tiếp giáo án, buổi tập và InBody với App Android qua Firestore.',
+      ),
+      _UpdateItem(
         tag: 'CLOUD OTA',
         tagColor: AppColors.statusSuccess,
         title: 'Cập nhật Online 24/7 qua Cloud HTTPS (Không cần máy local)',
