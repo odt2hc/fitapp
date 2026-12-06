@@ -666,9 +666,15 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('THEO DÕI CÂN NẶNG & MỨC TẠ GỢI Ý'), findsOneWidget);
+      expect(find.text('NHẬT KÝ THAY ĐỔI ĐÃ LƯU'), findsOneWidget);
       expect(find.text('CẬP NHẬT CÂN NẶNG'), findsOneWidget);
-      expect(find.text('+2.0 kg'), findsOneWidget);
+      expect(find.text('+2.0 kg'), findsAtLeastNWidgets(1));
+      expect(find.text('69.5 → 71.5 kg'), findsOneWidget);
+      expect(find.text('Cân nặng: 69.5 → 71.5 kg'), findsOneWidget);
       expect(find.text('Mốc đầu'), findsOneWidget);
+      expect(find.text('Mới nhất'), findsOneWidget);
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+      expect(find.byIcon(Icons.delete_outline), findsNWidgets(2));
       expect(find.textContaining('Ghi chú: Cân sáng nay'), findsOneWidget);
 
       await tester.ensureVisible(find.text('CẬP NHẬT CÂN NẶNG'));
@@ -696,6 +702,104 @@ void main() {
       expect(find.text('CẬP NHẬT CÂN NẶNG'), findsNothing);
       expect(find.byIcon(Icons.edit_outlined), findsNothing);
       expect(find.byIcon(Icons.delete_outline), findsNothing);
+    });
+
+    test('normalizeMeasurementTimestamp & localJson round-trip keep all same-day changes ordered', () {
+      final firstMorning = _makeBio(
+        id: 'm1',
+        date: DateTime(2026, 12, 6, 9, 15, 0),
+        weight: 69.5,
+      );
+      // DatePicker returns midnight DateTime(2026, 12, 6): must normalize after 09:15:00
+      final normalizedSecond = Biometrics.normalizeMeasurementTimestamp(
+        DateTime(2026, 12, 6),
+        [firstMorning],
+      );
+      expect(normalizedSecond.isAfter(firstMorning.date), isTrue);
+      expect(normalizedSecond.year, 2026);
+      expect(normalizedSecond.month, 12);
+      expect(normalizedSecond.day, 6);
+
+      final secondEntry = Biometrics(
+        id: 'm2',
+        date: normalizedSecond,
+        weight: 71.0,
+        bmr: 1650,
+        tdee: 2550,
+        note: 'Cân chiều',
+      );
+      final normalizedThird = Biometrics.normalizeMeasurementTimestamp(
+        DateTime(2026, 12, 6),
+        [secondEntry, firstMorning],
+      );
+      expect(normalizedThird.isAfter(secondEntry.date), isTrue);
+
+      final jsonMap = secondEntry.toLocalJson();
+      final restored = Biometrics.fromLocalJson(jsonMap);
+      expect(restored.id, secondEntry.id);
+      expect(restored.date.millisecondsSinceEpoch, secondEntry.date.millisecondsSinceEpoch);
+      expect(restored.weight, secondEntry.weight);
+      expect(restored.note, 'Cân chiều');
+    });
+
+    testWidgets('renders 3 chronological history changes (same-day + InBody scan) without overflow at 360x800', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final client = _makeClient(height: 174, weight: 71.5);
+      final scan1 = _makeBio(
+        id: 'h1',
+        date: DateTime(2026, 11, 1, 8, 30),
+        weight: 69.5,
+        skeletalMuscleMass: 32.0,
+        bodyFatPct: 17.5,
+        visceralFatLevel: 5,
+        inBodyScore: 75,
+      );
+      final sameDay1 = Biometrics(
+        id: 'h2',
+        date: DateTime(2026, 12, 6, 9, 15),
+        weight: 71.0,
+        bmr: 1660,
+        tdee: 2573,
+        note: 'Cập nhật hồ sơ (69.5 → 71.0 kg)',
+      );
+      final sameDay2 = Biometrics(
+        id: 'h3',
+        date: DateTime(2026, 12, 6, 14, 20),
+        weight: 71.5,
+        bmr: 1680,
+        tdee: 2604,
+        skeletalMuscleMass: 32.8,
+        bodyFatPct: 16.9,
+        visceralFatLevel: 5,
+        inBodyScore: 78,
+        note: 'Quét phiếu InBody AI OCR',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: BiometricsDashboardScreen(
+            client: client,
+            overrideBiometrics: [sameDay2, sameDay1, scan1],
+            overrideSessions: const <WorkoutSession>[],
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('NHẬT KÝ THAY ĐỔI ĐÃ LƯU'), findsOneWidget);
+      expect(find.text('69.5 → 71.0 kg'), findsOneWidget);
+      expect(find.text('71.0 → 71.5 kg'), findsOneWidget);
+      expect(find.text('Cân nặng: 71.0 → 71.5 kg'), findsOneWidget);
+      expect(find.text('Cân nặng: 69.5 → 71.0 kg'), findsOneWidget);
+      expect(find.text('Cập nhật hồ sơ'), findsOneWidget);
+      expect(find.text('Mới nhất'), findsOneWidget);
+      expect(find.text('Mốc đầu'), findsOneWidget);
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
     });
   });
 }

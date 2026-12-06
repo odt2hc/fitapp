@@ -424,6 +424,12 @@ class _AboutAppModalState extends State<AboutAppModal> with SingleTickerProvider
   Widget _buildWhatsNewTab() {
     const updates = [
       _UpdateItem(
+        tag: 'LỊCH SỬ',
+        tagColor: AppColors.accentPrimary,
+        title: 'Lưu Toàn Bộ Thay Đổi Cân Nặng & InBody Vào Lịch Sử',
+        desc: 'Mỗi lần cập nhật cân nặng nhanh, nhập phiếu InBody, quét AI OCR hoặc chỉnh sửa cân nặng trong hồ sơ học viên đều tự động tạo mốc mới theo giờ thực (không ghi đè bản ghi cũ), lưu dự phòng cục bộ và hiển thị nhật ký thay đổi chi tiết.',
+      ),
+      _UpdateItem(
         tag: 'INBODY + TẠ',
         tagColor: AppColors.accentPrimary,
         title: 'Cập nhật Cân nặng InBody, Lịch sử Biến động & Gợi ý Tạ theo Cân nặng',

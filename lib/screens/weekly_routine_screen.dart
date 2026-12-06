@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../core/constants/app_colors.dart';
 import '../models/client.dart';
@@ -3459,40 +3460,46 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                         // 1. Cập nhật hồ sơ học viên trên Firestore & Cache
                         await firestore.updateClient(updatedClient);
 
-                        // 2. Đồng bộ cân nặng vào InBody / Biometrics để cập nhật 1RM & BMR tức thì
+                        // 2. Lưu mốc cân nặng mới vào lịch sử Biometrics (không ghi đè bản ghi cũ)
                         if (parsedWeight > 0) {
-                          final newBmr = FitnessCalculators.calculateBMR(
-                            weightKg: parsedWeight,
-                            heightCm: parsedHeight,
-                            age: updatedClient.age,
-                            isMale: updatedClient.isMale,
-                          );
-                          final newTdee = FitnessCalculators.calculateTDEE(
-                            bmr: newBmr,
-                            activityFactor: latestBio?.activityFactor ?? 1.55,
-                          );
+                          var bioHistory = firestore.getCachedBiometricsHistory(_currentClient.id);
+                          if (bioHistory.isEmpty) {
+                            bioHistory = await firestore.refreshBiometrics(_currentClient.id);
+                          }
+                          final latestExisting = bioHistory.isNotEmpty ? bioHistory.first : latestBio;
+                          final double? prevWeight = latestExisting?.weight ?? _currentClient.weight;
+                          final bool weightChanged =
+                              prevWeight == null || (parsedWeight - prevWeight).abs() >= 0.05;
 
-                          if (latestBio != null) {
-                            final updatedBio = latestBio.copyWith(
-                              weight: parsedWeight,
+                          if (latestExisting == null || weightChanged) {
+                            final newBmr = FitnessCalculators.calculateBMR(
+                              weightKg: parsedWeight,
+                              heightCm: parsedHeight,
+                              age: updatedClient.age,
+                              isMale: updatedClient.isMale,
+                            );
+                            final factor = latestExisting?.activityFactor ?? 1.55;
+                            final newTdee = FitnessCalculators.calculateTDEE(
+                              bmr: newBmr,
+                              activityFactor: factor,
+                            );
+                            final historyNote =
+                                (prevWeight != null && (parsedWeight - prevWeight).abs() >= 0.05)
+                                    ? 'Cập nhật hồ sơ (${prevWeight.toStringAsFixed(1)} → ${parsedWeight.toStringAsFixed(1)} kg)'
+                                    : 'Khởi tạo hồ sơ học viên';
+                            final newHistoryEntry = Biometrics(
+                              id: const Uuid().v4(),
+                              date: Biometrics.normalizeMeasurementTimestamp(
+                                DateTime.now(),
+                                bioHistory,
+                              ),
+                              weight: double.parse(parsedWeight.toStringAsFixed(1)),
                               bmr: newBmr,
                               tdee: newTdee,
-                              date: DateTime.now(),
+                              activityFactor: factor,
+                              note: historyNote,
                             );
-                            await firestore.addBiometrics(_currentClient.id, updatedBio);
-                          } else {
-                            final newBio = Biometrics(
-                              id: 'bio_${DateTime.now().millisecondsSinceEpoch}',
-                              date: DateTime.now(),
-                              weight: parsedWeight,
-                              bodyFatPct: 18.0,
-                              skeletalMuscleMass: parsedWeight * 0.45,
-                              visceralFatLevel: 5,
-                              inBodyScore: 75,
-                              bmr: newBmr,
-                              tdee: newTdee,
-                            );
-                            await firestore.addBiometrics(_currentClient.id, newBio);
+                            await firestore.addBiometrics(_currentClient.id, newHistoryEntry);
                           }
                         }
 

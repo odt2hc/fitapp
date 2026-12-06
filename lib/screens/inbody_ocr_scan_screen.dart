@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../core/constants/app_colors.dart';
 import '../core/utils/file_picker_helper.dart';
@@ -201,7 +202,11 @@ class _InBodyOcrScanScreenState extends State<InBodyOcrScanScreen>
     HapticFeedback.lightImpact();
   }
 
-  Biometrics _buildLiveBiometricsFromInputs() {
+  Biometrics _buildLiveBiometricsFromInputs({
+    String? forceId,
+    DateTime? overrideDate,
+    String? note,
+  }) {
     final double w = double.tryParse(_weightCtrl.text.trim()) ??
         _currentScan?.weightKg ??
         widget.client.weight ??
@@ -226,9 +231,11 @@ class _InBodyOcrScanScreenState extends State<InBodyOcrScanScreen>
       activityFactor: _activityFactor,
     );
 
+    final effectiveDate = overrideDate ?? _measuredDate;
+
     return Biometrics(
-      id: _currentScan?.id ?? 'inbody_${_measuredDate.millisecondsSinceEpoch}',
-      date: _measuredDate,
+      id: forceId ?? _currentScan?.id ?? 'inbody_${effectiveDate.millisecondsSinceEpoch}',
+      date: effectiveDate,
       weight: w,
       bodyFatPct: fat,
       visceralFatLevel: visceral,
@@ -237,6 +244,7 @@ class _InBodyOcrScanScreenState extends State<InBodyOcrScanScreen>
       activityFactor: _activityFactor,
       skeletalMuscleMass: smm,
       inBodyScore: score,
+      note: note,
     );
   }
 
@@ -312,8 +320,17 @@ class _InBodyOcrScanScreenState extends State<InBodyOcrScanScreen>
   Future<void> _applyAndSave() async {
     if (_currentScan == null) return;
 
-    final bio = _buildLiveBiometricsFromInputs();
     final firestore = Provider.of<FirestoreService>(context, listen: false);
+    final history = firestore.getCachedBiometricsHistory(widget.client.id);
+    final normalizedDate = Biometrics.normalizeMeasurementTimestamp(
+      _measuredDate,
+      history,
+    );
+    final bio = _buildLiveBiometricsFromInputs(
+      forceId: const Uuid().v4(),
+      overrideDate: normalizedDate,
+      note: 'Quét phiếu InBody AI OCR',
+    );
     await firestore.addBiometrics(widget.client.id, bio);
     await firestore.updateClientWeight(widget.client.id, bio.weight);
 

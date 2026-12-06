@@ -994,6 +994,19 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(
+        find.text('Lưu Toàn Bộ Thay Đổi Cân Nặng & InBody Vào Lịch Sử'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Cập nhật Cân nặng InBody, Lịch sử Biến động & Gợi ý Tạ theo Cân nặng'),
+        150,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
         find.text('Cập nhật Cân nặng InBody, Lịch sử Biến động & Gợi ý Tạ theo Cân nặng'),
         findsOneWidget,
       );

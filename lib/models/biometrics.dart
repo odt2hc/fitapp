@@ -33,6 +33,49 @@ class Biometrics {
   bool get isFullInBodyScan =>
       skeletalMuscleMass != null || bodyFatPct != null || inBodyScore != null;
 
+  /// Phân biệt bản ghi được đồng bộ từ màn chỉnh sửa/tạo hồ sơ học viên.
+  bool get isProfileSync =>
+      (note ?? '').startsWith('Cập nhật hồ sơ') ||
+      (note ?? '').startsWith('Khởi tạo hồ sơ');
+
+  /// Chuẩn hóa timestamp lần đo để nhiều lần cập nhật trong cùng ngày không bị gán 00:00:00
+  /// và luôn sắp xếp mới nhất lên đầu (`b.date.compareTo(a.date)`).
+  static DateTime normalizeMeasurementTimestamp(
+    DateTime selectedDate,
+    List<Biometrics> existingLogs,
+  ) {
+    final now = DateTime.now();
+    DateTime candidate = (selectedDate.hour == 0 &&
+            selectedDate.minute == 0 &&
+            selectedDate.second == 0 &&
+            selectedDate.millisecond == 0)
+        ? DateTime(
+            selectedDate.year,
+            selectedDate.month,
+            selectedDate.day,
+            now.hour,
+            now.minute,
+            now.second,
+            now.millisecond,
+          )
+        : selectedDate;
+
+    DateTime? maxSameDay;
+    for (final b in existingLogs) {
+      if (b.date.year == candidate.year &&
+          b.date.month == candidate.month &&
+          b.date.day == candidate.day) {
+        if (maxSameDay == null || b.date.isAfter(maxSameDay)) {
+          maxSameDay = b.date;
+        }
+      }
+    }
+    if (maxSameDay != null && !candidate.isAfter(maxSameDay)) {
+      candidate = maxSameDay.add(const Duration(seconds: 1));
+    }
+    return candidate;
+  }
+
   /// Tổng hợp bản ghi hiệu dụng mới nhất: kết hợp cân nặng mới nhất với chỉ số SMM / % mỡ InBody gần nhất.
   static Biometrics compositeFromHistory(List<Biometrics> logs) {
     final sorted = List<Biometrics>.from(logs)
@@ -98,6 +141,51 @@ class Biometrics {
       'inBodyScore': inBodyScore,
       if (note != null && note!.trim().isNotEmpty) 'note': note,
     };
+  }
+
+  /// Chuyển đổi sang JSON thuần túy (lưu được vào SharedPreferences để bảo toàn lịch sử offline/refresh).
+  Map<String, dynamic> toLocalJson() {
+    return {
+      'id': id,
+      'date': date.toIso8601String(),
+      'weight': weight,
+      if (bodyFatPct != null) 'bodyFatPct': bodyFatPct,
+      if (visceralFatLevel != null) 'visceralFatLevel': visceralFatLevel,
+      'bmr': bmr,
+      'tdee': tdee,
+      'activityFactor': activityFactor,
+      if (skeletalMuscleMass != null) 'skeletalMuscleMass': skeletalMuscleMass,
+      if (inBodyScore != null) 'inBodyScore': inBodyScore,
+      if (inBodyImageUrl != null && inBodyImageUrl!.isNotEmpty)
+        'inBodyImageUrl': inBodyImageUrl,
+      if (note != null && note!.trim().isNotEmpty) 'note': note,
+    };
+  }
+
+  factory Biometrics.fromLocalJson(Map<String, dynamic> data) {
+    final rawDate = data['date'];
+    DateTime parsedDate;
+    if (rawDate is String) {
+      parsedDate = DateTime.tryParse(rawDate) ?? DateTime.now();
+    } else if (rawDate is Timestamp) {
+      parsedDate = rawDate.toDate();
+    } else {
+      parsedDate = DateTime.now();
+    }
+    return Biometrics(
+      id: (data['id'] ?? '').toString(),
+      date: parsedDate,
+      weight: (data['weight'] as num?)?.toDouble() ?? 0.0,
+      bodyFatPct: (data['bodyFatPct'] as num?)?.toDouble(),
+      visceralFatLevel: (data['visceralFatLevel'] as num?)?.toInt(),
+      bmr: (data['bmr'] as num?)?.toDouble() ?? 0.0,
+      tdee: (data['tdee'] as num?)?.toDouble() ?? 0.0,
+      activityFactor: (data['activityFactor'] as num?)?.toDouble() ?? 1.55,
+      skeletalMuscleMass: (data['skeletalMuscleMass'] as num?)?.toDouble(),
+      inBodyScore: (data['inBodyScore'] as num?)?.toInt(),
+      inBodyImageUrl: data['inBodyImageUrl'] as String?,
+      note: data['note'] as String?,
+    );
   }
 
   factory Biometrics.fromFirestore(DocumentSnapshot doc) {

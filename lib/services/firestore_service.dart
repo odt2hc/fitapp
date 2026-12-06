@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/client.dart';
 import '../models/biometrics.dart';
 import '../models/meal_plan.dart';
@@ -30,6 +31,9 @@ class FirestoreService {
   static final List<Client> _cachedClients = [];
 
   static final Map<String, List<Biometrics>> _cachedBiometrics = {};
+  static final Map<String, Set<String>> _deletedBiometricsIds = {};
+  static const String _bioBackupKeyPrefix = 'fitapp_bio_history_v1_';
+  static const String _bioDeletedKeyPrefix = 'fitapp_bio_deleted_v1_';
   static final Map<String, List<WorkoutSession>> _clientSessionsCache = {};
   static final Map<String, List<WorkoutSession>> _archivedSessions = {};
   static final Map<String, MealPlan> _cachedMealPlans = {};
@@ -232,7 +236,103 @@ class FirestoreService {
   // ==========================================
   // 2. BIOMETRICS & INBODY
   // ==========================================
+  Future<Set<String>> _loadDeletedBiometricsIds(String clientId) async {
+    final cached = _deletedBiometricsIds[clientId];
+    if (cached != null) return cached;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList('$_bioDeletedKeyPrefix$clientId') ?? const <String>[];
+      final set = list.toSet();
+      _deletedBiometricsIds[clientId] = set;
+      return set;
+    } catch (_) {
+      return _deletedBiometricsIds.putIfAbsent(clientId, () => <String>{});
+    }
+  }
+
+  Future<void> _saveDeletedBiometricsIds(String clientId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final set = _deletedBiometricsIds[clientId] ?? const <String>{};
+      await prefs.setStringList('$_bioDeletedKeyPrefix$clientId', set.toList());
+    } catch (_) {}
+  }
+
+  Future<List<Biometrics>> _loadLocalBiometricsBackup(String clientId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('$_bioBackupKeyPrefix$clientId');
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      final deletedIds = await _loadDeletedBiometricsIds(clientId);
+      final list = decoded
+          .whereType<Map>()
+          .map((e) => Biometrics.fromLocalJson(Map<String, dynamic>.from(e)))
+          .where((b) => b.id.isNotEmpty && !deletedIds.contains(b.id))
+          .toList();
+      list.sort((a, b) {
+        final c = b.date.compareTo(a.date);
+        return c != 0 ? c : b.id.compareTo(a.id);
+      });
+      return list;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _saveLocalBiometricsBackup(
+    String clientId,
+    List<Biometrics> list,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode(list.map((b) => b.toLocalJson()).toList());
+      await prefs.setString('$_bioBackupKeyPrefix$clientId', encoded);
+    } catch (_) {}
+  }
+
+  List<Biometrics> _mergeBiometricsLists(
+    String clientId,
+    List<Biometrics> remoteList,
+    List<Biometrics> localList,
+  ) {
+    final deletedIds = _deletedBiometricsIds[clientId] ?? const <String>{};
+    final byId = <String, Biometrics>{};
+    for (final b in localList) {
+      if (b.id.isNotEmpty && !deletedIds.contains(b.id)) {
+        byId[b.id] = b;
+      }
+    }
+    for (final b in remoteList) {
+      if (b.id.isNotEmpty && !deletedIds.contains(b.id)) {
+        byId.putIfAbsent(b.id, () => b);
+      }
+    }
+    final merged = byId.values.toList()
+      ..sort((a, b) {
+        final c = b.date.compareTo(a.date);
+        return c != 0 ? c : b.id.compareTo(a.id);
+      });
+    return merged;
+  }
+
   Stream<List<Biometrics>> getBiometricsStream(String clientId) {
+    if ((_cachedBiometrics[clientId] ?? const []).isEmpty) {
+      unawaited(() async {
+        final backup = await _loadLocalBiometricsBackup(clientId);
+        if (backup.isNotEmpty) {
+          final merged = _mergeBiometricsLists(
+            clientId,
+            _cachedBiometrics[clientId] ?? const [],
+            backup,
+          );
+          _cachedBiometrics[clientId] = merged;
+          _notifyBiometricsUpdated(clientId);
+        }
+      }());
+    }
+
     if (!_activeBiometricsSubs.containsKey(clientId)) {
       try {
         final sub = _db
@@ -240,15 +340,40 @@ class FirestoreService {
             .doc(clientId)
             .collection('biometrics')
             .snapshots(includeMetadataChanges: true)
-            .listen((snap) {
+            .listen((snap) async {
               SyncService.instance.updateFirestoreWriteStatus(
                 hasPendingWrites: snap.metadata.hasPendingWrites,
                 isFromCache: snap.metadata.isFromCache,
               );
-              final list = snap.docs.map((doc) => Biometrics.fromFirestore(doc)).toList();
-              list.sort((a, b) => b.date.compareTo(a.date));
-              _cachedBiometrics[clientId] = list;
+              await _loadDeletedBiometricsIds(clientId);
+              final remoteList =
+                  snap.docs.map((doc) => Biometrics.fromFirestore(doc)).toList();
+              final remoteIds = remoteList.map((b) => b.id).toSet();
+              final existingLocal = _cachedBiometrics[clientId] ??
+                  await _loadLocalBiometricsBackup(clientId);
+              final merged =
+                  _mergeBiometricsLists(clientId, remoteList, existingLocal);
+
+              _cachedBiometrics[clientId] = merged;
               _notifyBiometricsUpdated(clientId);
+              unawaited(_saveLocalBiometricsBackup(clientId, merged));
+
+              // Backfill ngầm các mốc lịch sử mới thêm cục bộ nhưng chưa kịp lên Firestore
+              if (!snap.metadata.isFromCache) {
+                for (final b in merged) {
+                  if (!remoteIds.contains(b.id)) {
+                    unawaited(
+                      _db
+                          .collection('clients')
+                          .doc(clientId)
+                          .collection('biometrics')
+                          .doc(b.id)
+                          .set(b.toMap())
+                          .catchError((_) {}),
+                    );
+                  }
+                }
+              }
             }, onError: (e) {
               print('Firestore biometrics stream notice: $e');
             });
@@ -258,14 +383,20 @@ class FirestoreService {
 
     return Stream<List<Biometrics>>.multi((controller) {
       final current = List<Biometrics>.from(_cachedBiometrics[clientId] ?? []);
-      current.sort((a, b) => b.date.compareTo(a.date));
+      current.sort((a, b) {
+        final c = b.date.compareTo(a.date);
+        return c != 0 ? c : b.id.compareTo(a.id);
+      });
       controller.add(current);
 
       final sub = _biometricsChangeController.stream
           .where((id) => id == clientId)
           .listen((_) {
         final updated = List<Biometrics>.from(_cachedBiometrics[clientId] ?? []);
-        updated.sort((a, b) => b.date.compareTo(a.date));
+        updated.sort((a, b) {
+          final c = b.date.compareTo(a.date);
+          return c != 0 ? c : b.id.compareTo(a.id);
+        });
         controller.add(updated);
       });
       controller.onCancel = () => sub.cancel();
@@ -273,11 +404,18 @@ class FirestoreService {
   }
 
   Future<void> addBiometrics(String clientId, Biometrics biometrics) async {
+    _deletedBiometricsIds[clientId]?.remove(biometrics.id);
+    unawaited(_saveDeletedBiometricsIds(clientId));
+
     final list = _cachedBiometrics.putIfAbsent(clientId, () => []);
     list.removeWhere((b) => b.id == biometrics.id);
     list.add(biometrics);
-    list.sort((a, b) => b.date.compareTo(a.date));
+    list.sort((a, b) {
+      final c = b.date.compareTo(a.date);
+      return c != 0 ? c : b.id.compareTo(a.id);
+    });
     _notifyBiometricsUpdated(clientId);
+    await _saveLocalBiometricsBackup(clientId, list);
 
     try {
       await _db
@@ -297,6 +435,9 @@ class FirestoreService {
 
   /// Cập nhật một bản ghi cân nặng / InBody đã có và đồng bộ cân nặng mới nhất lên Client
   Future<void> updateBiometrics(String clientId, Biometrics biometrics) async {
+    _deletedBiometricsIds[clientId]?.remove(biometrics.id);
+    unawaited(_saveDeletedBiometricsIds(clientId));
+
     final list = _cachedBiometrics.putIfAbsent(clientId, () => []);
     final idx = list.indexWhere((b) => b.id == biometrics.id);
     if (idx != -1) {
@@ -304,8 +445,12 @@ class FirestoreService {
     } else {
       list.add(biometrics);
     }
-    list.sort((a, b) => b.date.compareTo(a.date));
+    list.sort((a, b) {
+      final c = b.date.compareTo(a.date);
+      return c != 0 ? c : b.id.compareTo(a.id);
+    });
     _notifyBiometricsUpdated(clientId);
+    await _saveLocalBiometricsBackup(clientId, list);
 
     try {
       await _db
@@ -356,11 +501,19 @@ class FirestoreService {
 
   /// Xoá bản ghi đo InBody và đồng bộ lại cân nặng mới nhất nếu còn bản ghi
   Future<void> deleteBiometrics(String clientId, String bioId) async {
+    await _loadDeletedBiometricsIds(clientId);
+    _deletedBiometricsIds.putIfAbsent(clientId, () => <String>{}).add(bioId);
+    await _saveDeletedBiometricsIds(clientId);
+
     if (_cachedBiometrics.containsKey(clientId)) {
       final list = _cachedBiometrics[clientId]!;
       list.removeWhere((b) => b.id == bioId);
-      list.sort((a, b) => b.date.compareTo(a.date));
+      list.sort((a, b) {
+        final c = b.date.compareTo(a.date);
+        return c != 0 ? c : b.id.compareTo(a.id);
+      });
       _notifyBiometricsUpdated(clientId);
+      await _saveLocalBiometricsBackup(clientId, list);
       if (list.isNotEmpty) {
         await updateClientWeight(clientId, list.first.weight);
       }
@@ -1462,6 +1615,13 @@ class FirestoreService {
 
   /// 3. Đồng bộ và làm mới Chỉ số InBody của một học viên
   Future<List<Biometrics>> refreshBiometrics(String clientId) async {
+    await _loadDeletedBiometricsIds(clientId);
+    final backup = await _loadLocalBiometricsBackup(clientId);
+    final localExisting = _mergeBiometricsLists(
+      clientId,
+      _cachedBiometrics[clientId] ?? const [],
+      backup,
+    );
     try {
       QuerySnapshot<Map<String, dynamic>> snap;
       try {
@@ -1479,13 +1639,18 @@ class FirestoreService {
             .get(const GetOptions(source: Source.cache));
       }
 
-      final list = snap.docs.map((doc) => Biometrics.fromFirestore(doc)).toList();
-      list.sort((a, b) => b.date.compareTo(a.date));
-      _cachedBiometrics[clientId] = list;
+      final remoteList =
+          snap.docs.map((doc) => Biometrics.fromFirestore(doc)).toList();
+      final merged = _mergeBiometricsLists(clientId, remoteList, localExisting);
+      _cachedBiometrics[clientId] = merged;
       _notifyBiometricsUpdated(clientId);
-      return list;
+      await _saveLocalBiometricsBackup(clientId, merged);
+      return merged;
     } catch (e) {
       print('Refresh biometrics notice: $e');
+      if (localExisting.isNotEmpty) {
+        _cachedBiometrics[clientId] = localExisting;
+      }
       return _cachedBiometrics[clientId] ?? [];
     }
   }

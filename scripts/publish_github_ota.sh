@@ -145,7 +145,7 @@ fs_payload = {
         "releaseNotes": {
             "arrayValue": {
                 "values": [
-                    {"stringValue": "Cập nhật Cân nặng trong InBody & Lịch sử Biến động: cân nhanh 1 chạm, theo dõi delta +/- kg và tự động tinh chỉnh mức tạ khuyến nghị + trần an toàn theo cân nặng mới nhất."},
+                    {"stringValue": "Lưu trọn vẹn Mọi Thay đổi vào Lịch sử: cập nhật cân nặng nhanh, phiếu InBody, quét OCR hoặc sửa cân nặng hồ sơ đều lưu mốc lịch sử mới theo giờ thực (không ghi đè), kèm nhật ký Trước → Sau."},
                     {"stringValue": "Tự động Cập nhật Web 100% không cần chạm: bản Web (fitapp-pt.web.app) tự phát hiện bản mới theo thời gian thực, tự xóa cache cũ & tải lại phiên bản mới nhất."},
                     {"stringValue": "Chuẩn Cơ sinh học S&C & Nắm bắt Mức Tạ: áp dụng Progressive Overload cho bài đa khớp chủ lực (Squat, RDL, DL...) và Double Progression cho bài cô lập."},
                     {"stringValue": "Chia sẻ Hồ sơ (Profile) Chế độ Chỉ Xem (FIT-XXXXXX / link Web) & Gợi ý Combo Thân trên/Dưới."},

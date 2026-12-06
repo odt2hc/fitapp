@@ -55,6 +55,9 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
 
   List<WorkoutSession>? _lastSessions;
   List<Biometrics>? _lastBioList;
+  String? _lastLatestBioId;
+  double? _lastLatestBioWeight;
+  double? _lastClientWeight;
   String? _lastExercise;
   int? _lastBodyWeek;
   List<String> _cachedDistinctExercises = [];
@@ -76,6 +79,9 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
         oldWidget.programId != widget.programId) {
       _lastSessions = null;
       _lastBioList = null;
+      _lastLatestBioId = null;
+      _lastLatestBioWeight = null;
+      _lastClientWeight = null;
       _cachedEval = null;
       _cachedExerciseTopSet = null;
       _cachedBodyReport = null;
@@ -147,7 +153,10 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
     final bool sessionsChanged =
         !identical(_lastSessions, sessions) || _lastSessions?.length != sessions.length;
     final bool bioChanged = !identical(_lastBioList, biometricsList) ||
-        _lastBioList?.length != biometricsList.length;
+        _lastBioList?.length != biometricsList.length ||
+        _lastLatestBioId != latestBio?.id ||
+        _lastLatestBioWeight != latestBio?.weight ||
+        _lastClientWeight != clientWeight;
 
     if (sessionsChanged || _cachedDistinctExercises.isEmpty) {
       final Map<String, String> distinctByCanonical = {};
@@ -244,6 +253,9 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
 
     _lastSessions = sessions;
     _lastBioList = biometricsList;
+    _lastLatestBioId = latestBio?.id;
+    _lastLatestBioWeight = latestBio?.weight;
+    _lastClientWeight = clientWeight;
     _lastExercise = activeExercise;
     _lastBodyWeek = _selectedBodyWeek;
   }

@@ -40,12 +40,24 @@ class BiometricsDashboardScreen extends StatefulWidget {
 }
 
 class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
+  final GlobalKey _historySectionKey = GlobalKey();
   String _chartMetric = 'weight'; // 'weight', 'smm', 'bodyFat'
   Stream<List<Biometrics>>? _biometricsStream;
   Stream<List<WorkoutSession>>? _sessionsStream;
   String? _currentClientId;
   String? _currentProgramId;
   List<Biometrics> _latestStreamLogs = const [];
+
+  void _scrollToHistorySection() {
+    final targetCtx = _historySectionKey.currentContext;
+    if (targetCtx != null) {
+      Scrollable.ensureVisible(
+        targetCtx,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -112,6 +124,7 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
     final smmCtrl = TextEditingController(text: latest?.skeletalMuscleMass != null ? latest!.skeletalMuscleMass!.toStringAsFixed(1) : '');
     final visceralCtrl = TextEditingController(text: latest?.visceralFatLevel != null ? latest!.visceralFatLevel.toString() : '5');
     final scoreCtrl = TextEditingController(text: latest?.inBodyScore != null ? latest!.inBodyScore.toString() : '');
+    final noteCtrl = TextEditingController();
     DateTime selectedDate = DateTime.now();
     double activityFactor = latest?.activityFactor ?? 1.55;
 
@@ -367,6 +380,15 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                         updateLiveCalculations();
                       },
                     ),
+                    const SizedBox(height: 12),
+
+                    TextField(
+                      controller: noteCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Ghi chú lần đo (tùy chọn)',
+                        hintText: 'VD: Đo InBody buổi sáng tại phòng tập',
+                      ),
+                    ),
                     const SizedBox(height: 16),
 
                     // Live calculation Box: BMR & TDEE
@@ -417,11 +439,21 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                         final smm = double.tryParse(smmCtrl.text.replaceAll(',', '.'));
                         final v = int.tryParse(visceralCtrl.text);
                         final score = int.tryParse(scoreCtrl.text);
+                        final cleanNote = noteCtrl.text.trim();
+
+                        final firestore = Provider.of<FirestoreService>(context, listen: false);
+                        final existingHistory = _latestStreamLogs.isNotEmpty
+                            ? _latestStreamLogs
+                            : firestore.getCachedBiometricsHistory(widget.client.id);
+                        final normalizedDate = Biometrics.normalizeMeasurementTimestamp(
+                          selectedDate,
+                          existingHistory,
+                        );
 
                         final newBio = Biometrics(
                           id: const Uuid().v4(),
-                          date: selectedDate,
-                          weight: w,
+                          date: normalizedDate,
+                          weight: double.parse(w.toStringAsFixed(1)),
                           bodyFatPct: f,
                           visceralFatLevel: v,
                           bmr: liveBmr,
@@ -429,15 +461,30 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                           activityFactor: activityFactor,
                           skeletalMuscleMass: smm,
                           inBodyScore: score,
+                          note: cleanNote.isNotEmpty ? cleanNote : 'Ghi nhận phiếu InBody',
                         );
 
-                        final firestore = Provider.of<FirestoreService>(context, listen: false);
                         await firestore.addBiometrics(widget.client.id, newBio);
 
                         HapticFeedback.mediumImpact();
-                        if (mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                            SnackBar(
+                              backgroundColor: AppColors.bgCard,
+                              duration: const Duration(seconds: 2),
+                              content: Text(
+                                '✓ Đã lưu phiếu InBody (${newBio.weight.toStringAsFixed(1)} kg) vào lịch sử!',
+                                style: const TextStyle(
+                                  color: AppColors.accentSecondary,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          );
+                        }
                       },
-                      child: const Text('LƯU CHỈ SỐ INBODY'),
+                      child: const Text('LƯU CHỈ SỐ VÀO LỊCH SỬ'),
                     ),
                   ],
                 ),
@@ -453,30 +500,29 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
         smmCtrl.dispose();
         visceralCtrl.dispose();
         scoreCtrl.dispose();
+        noteCtrl.dispose();
       });
     });
   }
 
-  /// Bottom sheet cập nhật cân nặng nhanh (lưu lịch sử biến động & xem trước mức tạ gợi ý mới)
+  /// Bottom sheet cập nhật cân nặng nhanh (luôn tạo mốc mới trong lịch sử & quy đổi mức tạ gợi ý)
   void _showQuickWeightSheet(
     BuildContext context,
-    List<Biometrics> logs, {
-    Biometrics? editingItem,
-  }) {
+    List<Biometrics> logs,
+  ) {
     final sortedExisting = List<Biometrics>.from(logs)
       ..sort((a, b) => b.date.compareTo(a.date));
     final Biometrics? latestComposite =
         sortedExisting.isNotEmpty ? Biometrics.compositeFromHistory(sortedExisting) : null;
-    final double defaultWeight = editingItem?.weight ??
+    final double defaultWeight =
         latestComposite?.weight ??
         widget.client.weight ??
         (widget.client.isMale ? 68.0 : 54.0);
-    final double activityFactor =
-        editingItem?.activityFactor ?? latestComposite?.activityFactor ?? 1.55;
+    final double activityFactor = latestComposite?.activityFactor ?? 1.55;
 
     final weightCtrl = TextEditingController(text: defaultWeight.toStringAsFixed(1));
-    final noteCtrl = TextEditingController(text: editingItem?.note ?? '');
-    DateTime selectedDate = editingItem?.date ?? DateTime.now();
+    final noteCtrl = TextEditingController();
+    DateTime selectedDate = DateTime.now();
     String? errorMsg;
 
     showModalBottomSheet(
@@ -508,36 +554,22 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
               activityFactor: activityFactor,
             );
 
-            final previewEntry = (editingItem ??
-                    Biometrics(
-                      id: '__preview__',
-                      date: selectedDate,
-                      weight: previewWeight,
-                      bmr: previewBmr,
-                      tdee: previewTdee,
-                      activityFactor: activityFactor,
-                    ))
-                .copyWith(
-              weight: previewWeight,
+            final previewEntry = Biometrics(
+              id: '__preview__',
               date: selectedDate,
+              weight: previewWeight,
               bmr: previewBmr,
               tdee: previewTdee,
+              activityFactor: activityFactor,
             );
 
             final simulatedHistory = <Biometrics>[
               previewEntry,
-              ...sortedExisting.where((b) => b.id != previewEntry.id),
+              ...sortedExisting,
             ]..sort((a, b) => b.date.compareTo(a.date));
 
-            final double? refPrevWeight = editingItem != null
-                ? () {
-                    final idx =
-                        sortedExisting.indexWhere((b) => b.id == editingItem.id);
-                    return (idx != -1 && idx + 1 < sortedExisting.length)
-                        ? sortedExisting[idx + 1].weight
-                        : null;
-                  }()
-                : (sortedExisting.isNotEmpty ? sortedExisting.first.weight : null);
+            final double? refPrevWeight =
+                sortedExisting.isNotEmpty ? sortedExisting.first.weight : null;
             final double? deltaKg = refPrevWeight != null
                 ? double.parse((previewWeight - refPrevWeight).toStringAsFixed(1))
                 : null;
@@ -593,14 +625,12 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                         const Icon(Icons.monitor_weight_rounded,
                             color: AppColors.accentPrimary, size: 20),
                         const SizedBox(width: 8),
-                        Expanded(
+                        const Expanded(
                           child: Text(
-                            editingItem != null
-                                ? 'CẬP NHẬT BẢN GHI CÂN NẶNG'
-                                : 'CẬP NHẬT CÂN NẶNG TRONG INBODY',
+                            'CẬP NHẬT CÂN NẶNG TRONG INBODY',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.w900,
                               color: AppColors.textPrimary,
@@ -823,11 +853,9 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                       icon: const Icon(Icons.save_rounded, size: 19),
-                      label: Text(
-                        editingItem != null
-                            ? 'CẬP NHẬT & ĐỒNG BỘ MỨC TẠ'
-                            : 'LƯU CÂN NẶNG & LỊCH SỬ',
-                        style: const TextStyle(
+                      label: const Text(
+                        'LƯU CÂN NẶNG & LỊCH SỬ',
+                        style: TextStyle(
                             fontWeight: FontWeight.w900, fontSize: 13),
                       ),
                       onPressed: () async {
@@ -854,33 +882,28 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
 
                         final firestore =
                             Provider.of<FirestoreService>(context, listen: false);
-                        if (editingItem != null) {
-                          final updated = editingItem.copyWith(
-                            weight: roundedW,
-                            date: selectedDate,
-                            bmr: entryBmr,
-                            tdee: entryTdee,
-                            note: cleanNote.isNotEmpty
-                                ? cleanNote
-                                : editingItem.note,
-                          );
-                          await firestore.updateBiometrics(
-                              widget.client.id, updated);
-                        } else {
-                          final created = Biometrics(
-                            id: const Uuid().v4(),
-                            date: selectedDate,
-                            weight: roundedW,
-                            bmr: entryBmr,
-                            tdee: entryTdee,
-                            activityFactor: activityFactor,
-                            note: cleanNote.isNotEmpty
-                                ? cleanNote
-                                : 'Cập nhật cân nặng',
-                          );
-                          await firestore.addBiometrics(
-                              widget.client.id, created);
-                        }
+                        final existingLogs = sortedExisting.isNotEmpty
+                            ? sortedExisting
+                            : firestore.getCachedBiometricsHistory(widget.client.id);
+                        final normalizedDate =
+                            Biometrics.normalizeMeasurementTimestamp(
+                          selectedDate,
+                          existingLogs,
+                        );
+                        final autoNote = existingLogs.isNotEmpty
+                            ? 'Cập nhật cân nặng (${existingLogs.first.weight.toStringAsFixed(1)} → ${roundedW.toStringAsFixed(1)} kg)'
+                            : 'Thiết lập cân nặng ban đầu';
+
+                        final created = Biometrics(
+                          id: const Uuid().v4(),
+                          date: normalizedDate,
+                          weight: roundedW,
+                          bmr: entryBmr,
+                          tdee: entryTdee,
+                          activityFactor: activityFactor,
+                          note: cleanNote.isNotEmpty ? cleanNote : autoNote,
+                        );
+                        await firestore.addBiometrics(widget.client.id, created);
 
                         HapticFeedback.mediumImpact();
                         if (mounted) {
@@ -890,7 +913,7 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                               backgroundColor: AppColors.bgCard,
                               duration: const Duration(seconds: 2),
                               content: Text(
-                                '✓ Đã lưu cân nặng ${roundedW.toStringAsFixed(1)} kg & cập nhật gợi ý mức tạ!',
+                                '✓ Đã lưu cân nặng ${roundedW.toStringAsFixed(1)} kg vào lịch sử & cập nhật gợi ý tạ!',
                                 style: const TextStyle(
                                   color: AppColors.accentPrimary,
                                   fontWeight: FontWeight.bold,
@@ -1029,19 +1052,23 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                 ),
               ),
               const SizedBox(width: 6),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                decoration: BoxDecoration(
-                  color: phaseColor.withOpacity(0.14),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '${trajectory.entriesCount} mốc',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    color: phaseColor,
+              InkWell(
+                onTap: _scrollToHistorySection,
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                  decoration: BoxDecoration(
+                    color: phaseColor.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '${trajectory.entriesCount} mốc',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: phaseColor,
+                    ),
                   ),
                 ),
               ),
@@ -1092,6 +1119,127 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
               ),
             ],
           ),
+          if (logs.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF07101A).withOpacity(0.72),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.white.withOpacity(0.08)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.receipt_long_rounded,
+                          size: 13, color: AppColors.accentSecondary),
+                      const SizedBox(width: 5),
+                      const Expanded(
+                        child: Text(
+                          'NHẬT KÝ THAY ĐỔI ĐÃ LƯU',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.accentSecondary,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: _scrollToHistorySection,
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 4, vertical: 2),
+                          child: Text(
+                            'Xem tất cả (${logs.length}) ↓',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.accentPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ...List.generate(
+                    logs.length > 3 ? 3 : logs.length,
+                    (idx) {
+                      final entry = logs[idx];
+                      final prev =
+                          (idx + 1 < logs.length) ? logs[idx + 1] : null;
+                      final double? dKg = prev != null
+                          ? double.parse(
+                              (entry.weight - prev.weight).toStringAsFixed(1))
+                          : null;
+                      final String transitionText = prev != null
+                          ? '${prev.weight.toStringAsFixed(1)} → ${entry.weight.toStringAsFixed(1)} kg'
+                          : 'Mốc đầu: ${entry.weight.toStringAsFixed(1)} kg';
+                      final String? dBadge = dKg != null
+                          ? '${dKg > 0 ? '+' : ''}${dKg.toStringAsFixed(1)} kg'
+                          : null;
+                      final Color dColor = dKg == null
+                          ? AppColors.accentSecondary
+                          : (dKg == 0
+                              ? AppColors.textMuted
+                              : (dKg > 0
+                                  ? AppColors.accentPrimary
+                                  : AppColors.accentSecondary));
+                      return Padding(
+                        padding: EdgeInsets.only(top: idx == 0 ? 0 : 4),
+                        child: Row(
+                          children: [
+                            Text(
+                              DateFormat('dd/MM • HH:mm').format(entry.date),
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                color: AppColors.textMuted,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                transitionText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
+                            if (dBadge != null) ...[
+                              const SizedBox(width: 6),
+                              Text(
+                                dBadge,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w900,
+                                  color: dColor,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           const Text(
             'Ngưỡng tạ khuyến nghị & trần bảo vệ theo cân nặng hiện tại:',
@@ -1427,6 +1575,7 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
 
                   // 3. Biometrics History List
                   Row(
+                    key: _historySectionKey,
                     children: [
                       const Icon(Icons.history_rounded, size: 16, color: AppColors.textMuted),
                       const SizedBox(width: 6),
@@ -1625,14 +1774,32 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                     bottomTitles: AxisTitles(
                       sideTitles: SideTitles(
                         showTitles: true,
+                        reservedSize: 24,
+                        interval: sorted.length > 6
+                            ? (sorted.length / 5).ceilToDouble()
+                            : 1.0,
                         getTitlesWidget: (val, meta) {
+                          if (val % 1 != 0) return const SizedBox.shrink();
                           final idx = val.toInt();
                           if (idx >= 0 && idx < sorted.length) {
+                            final d = sorted[idx].date;
+                            final sameDayAsNeighbor = (idx > 0 &&
+                                    sorted[idx - 1].date.year == d.year &&
+                                    sorted[idx - 1].date.month == d.month &&
+                                    sorted[idx - 1].date.day == d.day) ||
+                                (idx + 1 < sorted.length &&
+                                    sorted[idx + 1].date.year == d.year &&
+                                    sorted[idx + 1].date.month == d.month &&
+                                    sorted[idx + 1].date.day == d.day);
+                            final label = sameDayAsNeighbor
+                                ? DateFormat('HH:mm').format(d)
+                                : DateFormat('dd/MM').format(d);
                             return Padding(
                               padding: const EdgeInsets.only(top: 8.0),
                               child: Text(
-                                DateFormat('dd/MM').format(sorted[idx].date),
-                                style: const TextStyle(color: AppColors.textMuted, fontSize: 10),
+                                label,
+                                style: const TextStyle(
+                                    color: AppColors.textMuted, fontSize: 10),
                               ),
                             );
                           }
@@ -1711,13 +1878,46 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                     ? AppColors.accentPrimary
                     : AppColors.accentSecondary));
         final bool isFullScan = item.isFullInBodyScan;
+        final bool isProfileSync = !isFullScan && item.isProfileSync;
+        final String sourceLabel = isFullScan
+            ? 'Phiếu InBody'
+            : (isProfileSync ? 'Cập nhật hồ sơ' : 'Cân nặng');
+        final Color sourceColor = isFullScan
+            ? AppColors.accentSecondary
+            : (isProfileSync ? AppColors.textSecondary : AppColors.accentPrimary);
+
+        double? prevSmm;
+        if (item.skeletalMuscleMass != null) {
+          for (int k = index + 1; k < logs.length; k++) {
+            if (logs[k].skeletalMuscleMass != null) {
+              prevSmm = logs[k].skeletalMuscleMass;
+              break;
+            }
+          }
+        }
+        final double? smmDelta = (item.skeletalMuscleMass != null && prevSmm != null)
+            ? double.parse((item.skeletalMuscleMass! - prevSmm).toStringAsFixed(1))
+            : null;
+
+        double? prevBf;
+        if (item.bodyFatPct != null) {
+          for (int k = index + 1; k < logs.length; k++) {
+            if (logs[k].bodyFatPct != null) {
+              prevBf = logs[k].bodyFatPct;
+              break;
+            }
+          }
+        }
+        final double? bfDelta = (item.bodyFatPct != null && prevBf != null)
+            ? double.parse((item.bodyFatPct! - prevBf).toStringAsFixed(1))
+            : null;
 
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
           decoration: buildHoloGlassDecoration(
             accentColor:
                 isFullScan ? AppColors.accentSecondary : AppColors.accentPrimary,
-            borderOpacity: 0.22,
+            borderOpacity: index == 0 ? 0.38 : 0.22,
             radius: 14,
           ),
           child: Column(
@@ -1739,34 +1939,50 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                                 size: 12, color: AppColors.textMuted),
                             const SizedBox(width: 5),
                             Text(
-                              DateFormat('dd/MM/yyyy').format(item.date),
+                              DateFormat('dd/MM/yyyy • HH:mm').format(item.date),
                               style: const TextStyle(
                                 fontWeight: FontWeight.w800,
-                                fontSize: 13,
+                                fontSize: 12.5,
                                 color: AppColors.textPrimary,
                                 fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
                           ],
                         ),
+                        if (index == 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.accentPrimary.withOpacity(0.18),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: AppColors.accentPrimary.withOpacity(0.45),
+                                width: 0.7,
+                              ),
+                            ),
+                            child: const Text(
+                              'Mới nhất',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.accentPrimary,
+                              ),
+                            ),
+                          ),
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: (isFullScan
-                                    ? AppColors.accentSecondary
-                                    : AppColors.accentPrimary)
-                                .withOpacity(0.14),
+                            color: sourceColor.withOpacity(0.14),
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
-                            isFullScan ? 'Phiếu InBody' : 'Cân nặng',
+                            sourceLabel,
                             style: TextStyle(
                               fontSize: 9.5,
                               fontWeight: FontWeight.w800,
-                              color: isFullScan
-                                  ? AppColors.accentSecondary
-                                  : AppColors.accentPrimary,
+                              color: sourceColor,
                             ),
                           ),
                         ),
@@ -1821,21 +2037,7 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                       ],
                     ),
                   ),
-                  if (!widget.readOnly) ...[
-                    IconButton(
-                      icon: const Icon(Icons.edit_outlined,
-                          size: 17, color: AppColors.accentSecondary),
-                      tooltip: 'Sửa cân nặng',
-                      padding: EdgeInsets.zero,
-                      constraints:
-                          const BoxConstraints(minWidth: 28, minHeight: 28),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => _showQuickWeightSheet(
-                        context,
-                        logs,
-                        editingItem: item,
-                      ),
-                    ),
+                  if (!widget.readOnly)
                     IconButton(
                       icon: const Icon(Icons.delete_outline,
                           size: 18, color: AppColors.textMuted),
@@ -1857,7 +2059,7 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                                     fontWeight: FontWeight.bold,
                                     fontSize: 16)),
                             content: Text(
-                              'Bạn có chắc muốn xóa bản ghi ngày ${DateFormat('dd/MM/yyyy').format(item.date)} (${item.weight.toStringAsFixed(1)} kg)?',
+                              'Bạn có chắc muốn xóa bản ghi ngày ${DateFormat('dd/MM/yyyy • HH:mm').format(item.date)} (${item.weight.toStringAsFixed(1)} kg)?',
                               style: const TextStyle(
                                   color: AppColors.textMuted, fontSize: 13),
                             ),
@@ -1887,9 +2089,35 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                         }
                       },
                     ),
-                  ],
                 ],
               ),
+              if (prevItem != null) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    _buildChangeTransitionPill(
+                      'Cân nặng: ${prevItem.weight.toStringAsFixed(1)} → ${item.weight.toStringAsFixed(1)} kg',
+                      deltaColor,
+                    ),
+                    if (smmDelta != null && prevSmm != null)
+                      _buildChangeTransitionPill(
+                        'Cơ: ${prevSmm.toStringAsFixed(1)} → ${item.skeletalMuscleMass!.toStringAsFixed(1)} kg (${smmDelta > 0 ? '+' : ''}${smmDelta.toStringAsFixed(1)})',
+                        smmDelta >= 0
+                            ? AppColors.accentPrimary
+                            : AppColors.statusWarning,
+                      ),
+                    if (bfDelta != null && prevBf != null)
+                      _buildChangeTransitionPill(
+                        'Mỡ: ${prevBf.toStringAsFixed(1)} → ${item.bodyFatPct!.toStringAsFixed(1)}% (${bfDelta > 0 ? '+' : ''}${bfDelta.toStringAsFixed(1)}%)',
+                        bfDelta <= 0
+                            ? AppColors.accentPrimary
+                            : AppColors.statusWarning,
+                      ),
+                  ],
+                ),
+              ],
               if (item.note != null && item.note!.trim().isNotEmpty) ...[
                 const SizedBox(height: 5),
                 Text(
@@ -1942,6 +2170,26 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildChangeTransitionPill(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.10),
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: color.withOpacity(0.28), width: 0.7),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w800,
+          color: color,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
     );
   }
 
@@ -2146,7 +2394,7 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                     bmr: refBmr,
                     tdee: refTdee,
                     activityFactor: 1.55,
-                    skeletalMuscleMass: widget.client.weight! * (widget.client.isMale ? 0.48 : 0.40),
+                    note: 'Thiết lập mốc cân nặng ban đầu',
                   );
                   await Provider.of<FirestoreService>(context, listen: false)
                       .addBiometrics(widget.client.id, bio);
