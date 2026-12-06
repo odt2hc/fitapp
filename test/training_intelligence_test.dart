@@ -1,4 +1,6 @@
 import 'package:fitapp/core/constants/app_version.dart';
+import 'package:fitapp/core/utils/biomechanical_load_standards.dart';
+import 'package:fitapp/core/utils/fitness_calculators.dart';
 import 'package:fitapp/core/utils/training_intelligence_analyzer.dart';
 import 'package:fitapp/models/biometrics.dart';
 import 'package:fitapp/models/client.dart';
@@ -136,6 +138,13 @@ void main() {
                 _makeSet(setNum: 1, weight: 70, reps: 8, rpe: '@10'),
               ],
             ),
+            _makeExercise(
+              name: 'Romanian Deadlift',
+              muscle: 'Chân',
+              sets: [
+                _makeSet(setNum: 1, weight: 55, reps: 8, rpe: '@7.5'),
+              ],
+            ),
           ],
         ),
         _makeSession(
@@ -163,6 +172,13 @@ void main() {
               muscle: 'Lưng',
               sets: [
                 _makeSet(setNum: 1, weight: 70, reps: 8, rpe: '@10'),
+              ],
+            ),
+            _makeExercise(
+              name: 'Romanian Deadlift',
+              muscle: 'Chân',
+              sets: [
+                _makeSet(setNum: 1, weight: 55, reps: 8, rpe: '@7.5'),
               ],
             ),
           ],
@@ -193,6 +209,13 @@ void main() {
                 _makeSet(setNum: 1, weight: 72.5, reps: 8, rpe: '@9.5'),
               ],
             ),
+            _makeExercise(
+              name: 'Romanian Deadlift',
+              muscle: 'Chân',
+              sets: [
+                _makeSet(setNum: 1, weight: 55, reps: 8, rpe: '@7.5'),
+              ],
+            ),
           ],
         ),
       ];
@@ -206,13 +229,108 @@ void main() {
       expect(bench.e1RmDeltaPct, greaterThan(0));
       expect(bench.nextTargetLabel, '+2.5 kg');
 
+      // Isolation steady load must NOT be penalized as plateau!
       final lateral = report.overload.trackedExercises
           .firstWhere((e) => e.exerciseName == 'Lateral Raise');
-      expect(lateral.status, OverloadStatus.plateau);
+      expect(lateral.role, ExerciseOverloadRole.isolationAccessory);
+      expect(lateral.status, OverloadStatus.maintaining);
+
+      // Compound below optimal ceiling flat for 3 weeks IS flagged plateau!
+      final rdl = report.overload.trackedExercises
+          .firstWhere((e) => e.exerciseName == 'Romanian Deadlift');
+      expect(rdl.role, ExerciseOverloadRole.primaryCompound);
+      expect(rdl.status, OverloadStatus.plateau);
 
       final row = report.overload.trackedExercises
           .firstWhere((e) => e.exerciseName == 'Barbell Row');
       expect(row.nextTargetLabel, 'Giữ tạ • Siết form');
+    });
+
+    test('Body-anchored Overload detects optimalCeiling, overloadedRisk alerts & caps 1RM projection', () {
+      final client = _makeClient(); // 70kg Nam
+      final bio = _makeBio(id: 'b_cap', weight: 70, smm: 31, bodyFat: 16);
+      final squatStandards = BiomechanicalLoadStandards.assessExerciseLoad(
+        exerciseName: 'High Bar Deep Squat',
+        primaryMuscle: 'Chân',
+        client: client,
+        latestBiometrics: bio,
+      );
+      final benchStandards = BiomechanicalLoadStandards.assessExerciseLoad(
+        exerciseName: 'Barbell Bench Press',
+        primaryMuscle: 'Ngực',
+        client: client,
+        latestBiometrics: bio,
+      );
+
+      final sessions = [
+        _makeSession(
+          id: 'c1',
+          week: 1,
+          sessionNum: 1,
+          exercises: [
+            _makeExercise(
+              name: 'High Bar Deep Squat',
+              muscle: 'Chân',
+              sets: [_makeSet(weight: squatStandards.optimalWorkingMaxKg, reps: 6, rpe: '@8')],
+            ),
+            _makeExercise(
+              name: 'Barbell Bench Press',
+              muscle: 'Ngực',
+              sets: [_makeSet(weight: benchStandards.injuryRiskCeilingKg + 20, reps: 5, rpe: '@9')],
+            ),
+          ],
+        ),
+        _makeSession(
+          id: 'c2',
+          week: 2,
+          sessionNum: 1,
+          exercises: [
+            _makeExercise(
+              name: 'High Bar Deep Squat',
+              muscle: 'Chân',
+              sets: [_makeSet(weight: squatStandards.optimalWorkingMaxKg, reps: 6, rpe: '@8')],
+            ),
+            _makeExercise(
+              name: 'Barbell Bench Press',
+              muscle: 'Ngực',
+              sets: [_makeSet(weight: benchStandards.injuryRiskCeilingKg + 20, reps: 5, rpe: '@9.5')],
+            ),
+          ],
+        ),
+      ];
+
+      final report = TrainingIntelligenceAnalyzer.evaluate(
+        sessions: sessions,
+        client: client,
+        latestBiometrics: bio,
+      );
+
+      expect(report.overload.optimalCeilingCount, 1);
+      expect(report.overload.overloadedRiskCount, 1);
+
+      final squatInsight = report.overload.trackedExercises
+          .firstWhere((e) => e.exerciseName == 'High Bar Deep Squat');
+      expect(squatInsight.status, OverloadStatus.optimalCeiling);
+
+      final benchInsight = report.overload.trackedExercises
+          .firstWhere((e) => e.exerciseName == 'Barbell Bench Press');
+      expect(benchInsight.status, OverloadStatus.overloadedRisk);
+
+      expect(
+        report.compensation.alerts.any((a) => a.type == 'biomech_ceiling'),
+        isTrue,
+      );
+
+      final evalSquat = FitnessCalculators.evaluate1RmProgression(
+        exerciseName: 'High Bar Deep Squat',
+        sessions: sessions,
+        latestBiometrics: bio,
+        client: client,
+      );
+      expect(
+        evalSquat.projected3Month1Rm,
+        lessThanOrEqualTo(squatStandards.structural1RmCeilingKg + 0.1),
+      );
     });
 
     test('Compensation Tracking flags Push/Pull imbalance, load-grind ego-lift & coach notes', () {
@@ -503,6 +621,98 @@ void main() {
       await tester.pump();
       expect(tappedExercise, 'Barbell Bench Press');
     });
+
+    testWidgets('renders optimalCeiling, overloadedRisk & role chips overflow-free at 360x800',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final client = _makeClient();
+      final bio = _makeBio(id: 'b_ui', weight: 70, smm: 31, bodyFat: 16);
+      final squatStandards = BiomechanicalLoadStandards.assessExerciseLoad(
+        exerciseName: 'High Bar Deep Squat',
+        primaryMuscle: 'Chân',
+        client: client,
+        latestBiometrics: bio,
+      );
+      final benchStandards = BiomechanicalLoadStandards.assessExerciseLoad(
+        exerciseName: 'Barbell Bench Press',
+        primaryMuscle: 'Ngực',
+        client: client,
+        latestBiometrics: bio,
+      );
+
+      final report = TrainingIntelligenceAnalyzer.evaluate(
+        sessions: [
+          _makeSession(
+            id: 'u1',
+            week: 1,
+            sessionNum: 1,
+            exercises: [
+              _makeExercise(
+                name: 'High Bar Deep Squat',
+                muscle: 'Chân',
+                sets: [_makeSet(weight: squatStandards.optimalWorkingMaxKg, reps: 6)],
+              ),
+              _makeExercise(
+                name: 'Barbell Bench Press',
+                muscle: 'Ngực',
+                sets: [_makeSet(weight: benchStandards.injuryRiskCeilingKg + 25, reps: 5, rpe: '@9.5')],
+              ),
+              _makeExercise(
+                name: 'Dumbbell Lateral Raise',
+                muscle: 'Vai',
+                sets: [_makeSet(weight: 8, reps: 12)],
+              ),
+            ],
+          ),
+          _makeSession(
+            id: 'u2',
+            week: 2,
+            sessionNum: 1,
+            exercises: [
+              _makeExercise(
+                name: 'High Bar Deep Squat',
+                muscle: 'Chân',
+                sets: [_makeSet(weight: squatStandards.optimalWorkingMaxKg, reps: 6)],
+              ),
+              _makeExercise(
+                name: 'Barbell Bench Press',
+                muscle: 'Ngực',
+                sets: [_makeSet(weight: benchStandards.injuryRiskCeilingKg + 25, reps: 5, rpe: '@9.5')],
+              ),
+              _makeExercise(
+                name: 'Dumbbell Lateral Raise',
+                muscle: 'Vai',
+                sets: [_makeSet(weight: 8, reps: 12)],
+              ),
+            ],
+          ),
+        ],
+        client: client,
+        latestBiometrics: bio,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: TrainingIntelligenceDashboardView(report: report),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('1 Vượt trần'), findsOneWidget);
+      expect(find.text('1 Ngưỡng tối ưu'), findsOneWidget);
+      expect(find.text('Vượt trần • Rủi ro'), findsOneWidget);
+      expect(find.text('Đạt ngưỡng an toàn'), findsOneWidget);
+      expect(find.text('Cô lập • Kiểm soát'), findsOneWidget);
+    });
   });
 
   group('InBody x Training Synergy & Cross-Screen Bridges', () {
@@ -782,6 +992,32 @@ void main() {
       await tester.tap(find.text('Điểm mới v${AppVersion.versionName}'));
       await tester.pumpAndSettle();
 
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('Nắm bắt Mức Tạ & Chuẩn Trần An Toàn Theo Cơ Thể'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Chia sẻ Hồ sơ (Profile) Chế độ Chỉ Xem — Không thể chỉnh sửa'),
+        150,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('Chia sẻ Hồ sơ (Profile) Chế độ Chỉ Xem — Không thể chỉnh sửa'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Gợi ý Bài Tiếp Theo, Combo Thân Trên/Dưới & Chuỗi Superset'),
+        150,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
       expect(tester.takeException(), isNull);
       expect(
         find.text('Gợi ý Bài Tiếp Theo, Combo Thân Trên/Dưới & Chuỗi Superset'),

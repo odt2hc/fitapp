@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
 import '../core/utils/file_picker_helper.dart';
+import '../models/biometrics.dart';
 import '../models/client.dart';
 import '../models/meal_plan.dart';
 import '../services/excel_export_import_service.dart';
@@ -11,8 +12,17 @@ import '../widgets/gym_nutrition_widgets.dart';
 
 class MealPlanScreen extends StatefulWidget {
   final Client client;
+  final bool readOnly;
+  final MealPlan? overrideMealPlan;
+  final Biometrics? overrideLatestBiometrics;
 
-  const MealPlanScreen({super.key, required this.client});
+  const MealPlanScreen({
+    super.key,
+    required this.client,
+    this.readOnly = false,
+    this.overrideMealPlan,
+    this.overrideLatestBiometrics,
+  });
 
   @override
   State<MealPlanScreen> createState() => _MealPlanScreenState();
@@ -35,17 +45,25 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
   @override
   void initState() {
     super.initState();
-    final firestore = Provider.of<FirestoreService>(context, listen: false);
-    _subscribeMealPlanStream(firestore);
+    if (!widget.readOnly) {
+      final firestore = Provider.of<FirestoreService>(context, listen: false);
+      _subscribeMealPlanStream(firestore);
+    }
     _loadMealPlan();
   }
 
   @override
   void didUpdateWidget(MealPlanScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.client.id != widget.client.id) {
-      final firestore = Provider.of<FirestoreService>(context, listen: false);
-      _subscribeMealPlanStream(firestore);
+    if (oldWidget.client.id != widget.client.id ||
+        oldWidget.readOnly != widget.readOnly ||
+        oldWidget.overrideMealPlan != widget.overrideMealPlan) {
+      if (!widget.readOnly) {
+        final firestore = Provider.of<FirestoreService>(context, listen: false);
+        _subscribeMealPlanStream(firestore);
+      } else {
+        _mealPlanSub?.cancel();
+      }
       setState(() => _isLoading = true);
       _loadMealPlan();
     }
@@ -69,6 +87,14 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
   }
 
   Future<void> _loadMealPlan() async {
+    if (widget.readOnly || widget.overrideMealPlan != null) {
+      _plan = widget.overrideMealPlan ?? _generateDefaultMealPlan(widget.client);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+      return;
+    }
+
     final firestore = Provider.of<FirestoreService>(context, listen: false);
     final plan = await firestore.getMealPlan(widget.client.id, 'default_plan');
     if (plan != null) {
@@ -83,6 +109,7 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
   }
 
   Future<void> _saveUpdatedPlan(MealPlan updated) async {
+    if (widget.readOnly) return;
     if (mounted) {
       setState(() => _plan = updated);
     }
@@ -541,45 +568,49 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Thêm từng bữa thủ công hoặc nhập trực tiếp từ tab Meal trong file Excel.',
+          Text(
+            widget.readOnly
+                ? 'Hồ sơ được chia sẻ hiện chưa có thực đơn chi tiết.'
+                : 'Thêm từng bữa thủ công hoặc nhập trực tiếp từ tab Meal trong file Excel.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+            style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
           ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.center,
-            children: [
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.accentPrimary,
-                  foregroundColor: Colors.black,
-                ),
-                onPressed: _showAddMealDialog,
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text(
-                  'THÊM BỮA ĐẦU TIÊN',
-                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
-                ),
-              ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.accentSecondary,
-                  side: BorderSide(
-                    color: AppColors.accentSecondary.withOpacity(0.5),
+          if (!widget.readOnly) ...[
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.accentPrimary,
+                    foregroundColor: Colors.black,
+                  ),
+                  onPressed: _showAddMealDialog,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text(
+                    'THÊM BỮA ĐẦU TIÊN',
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
                   ),
                 ),
-                onPressed: () => _handleImportMealPlanFromExcel(context),
-                icon: const Icon(Icons.file_upload_outlined, size: 18),
-                label: const Text(
-                  'NHẬP TỪ EXCEL',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.accentSecondary,
+                    side: BorderSide(
+                      color: AppColors.accentSecondary.withOpacity(0.5),
+                    ),
+                  ),
+                  onPressed: () => _handleImportMealPlanFromExcel(context),
+                  icon: const Icon(Icons.file_upload_outlined, size: 18),
+                  label: const Text(
+                    'NHẬP TỪ EXCEL',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -593,8 +624,10 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
       );
     }
 
-    final firestore = Provider.of<FirestoreService>(context);
-    final latestBio = firestore.getLatestBiometrics(widget.client.id);
+    final latestBio = widget.overrideLatestBiometrics ??
+        (widget.readOnly
+            ? null
+            : Provider.of<FirestoreService>(context).getLatestBiometrics(widget.client.id));
     final completedMeals = _plan.meals.where((m) => m.isCompleted).length;
 
     return Scaffold(
@@ -617,18 +650,20 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.file_upload_outlined, color: AppColors.accentPrimary),
-            tooltip: 'Nhập thực đơn từ Excel (.xlsx)',
-            onPressed: () => _handleImportMealPlanFromExcel(context),
-          ),
-          IconButton(
-            icon: const Icon(Icons.tune, color: AppColors.accentPrimary),
-            tooltip: 'Chỉnh Macro',
-            onPressed: _showEditMacroDialog,
-          ),
-        ],
+        actions: widget.readOnly
+            ? null
+            : [
+                IconButton(
+                  icon: const Icon(Icons.file_upload_outlined, color: AppColors.accentPrimary),
+                  tooltip: 'Nhập thực đơn từ Excel (.xlsx)',
+                  onPressed: () => _handleImportMealPlanFromExcel(context),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.tune, color: AppColors.accentPrimary),
+                  tooltip: 'Chỉnh Macro',
+                  onPressed: _showEditMacroDialog,
+                ),
+              ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
@@ -640,14 +675,14 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
               clientWeightKg: latestBio?.weight ?? widget.client.weight,
               fallbackBmr: latestBio?.bmr,
               fallbackTdee: latestBio?.tdee,
-              onEditMacro: _showEditMacroDialog,
-              onImportExcel: () => _handleImportMealPlanFromExcel(context),
+              onEditMacro: widget.readOnly ? null : _showEditMacroDialog,
+              onImportExcel: widget.readOnly ? null : () => _handleImportMealPlanFromExcel(context),
             ),
             const SizedBox(height: 18),
             GymDailyFuelHeader(
               completedMeals: completedMeals,
               totalMeals: _plan.meals.length,
-              onAddMeal: _showAddMealDialog,
+              onAddMeal: widget.readOnly ? null : _showAddMealDialog,
             ),
             const SizedBox(height: 12),
             if (_plan.meals.isEmpty)
@@ -662,9 +697,9 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
                     meal: _plan.meals[index],
                     index: index,
                     isLast: index == _plan.meals.length - 1,
-                    onToggleComplete: () => _toggleMealCompleted(index),
-                    onEdit: () => _showEditMealDialog(index),
-                    onDelete: () => _confirmDeleteMeal(index),
+                    onToggleComplete: widget.readOnly ? null : () => _toggleMealCompleted(index),
+                    onEdit: widget.readOnly ? null : () => _showEditMealDialog(index),
+                    onDelete: widget.readOnly ? null : () => _confirmDeleteMeal(index),
                   );
                 },
               ),

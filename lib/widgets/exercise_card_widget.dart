@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/constants/app_colors.dart';
+import '../core/utils/exercise_weight_advisor.dart';
 import '../models/workout_exercise.dart';
 import '../models/workout_set.dart';
 
@@ -14,6 +15,8 @@ class ExerciseCardWidget extends StatelessWidget {
   final Function(int setIndex, int deltaReps) onAdjustReps;
   final Function(int setIndex, String rpe) onSelectRpe;
   final VoidCallback? onSwapExercise;
+  final ExerciseWeightProfile? weightProfile;
+  final Function(double targetWeightKg)? onApplySuggestedWeight;
   final bool readOnly;
 
   const ExerciseCardWidget({
@@ -27,6 +30,8 @@ class ExerciseCardWidget extends StatelessWidget {
     required this.onAdjustReps,
     required this.onSelectRpe,
     this.onSwapExercise,
+    this.weightProfile,
+    this.onApplySuggestedWeight,
     this.readOnly = false,
   });
 
@@ -124,6 +129,64 @@ class ExerciseCardWidget extends StatelessWidget {
                 decoration: const InputDecoration(suffixText: 'kg'),
               ),
               const SizedBox(height: 16),
+              // Gợi ý theo lịch sử mức tạ bài tập này (nếu có)
+              if (weightProfile != null && weightProfile!.quickPresetsKg.isNotEmpty) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    weightProfile!.hasHistory
+                        ? 'Mức tạ quen tập (${ExerciseWeightProfile.formatKg(weightProfile!.habitualWeightKg)}):'
+                        : 'Mức tạ ước lượng:',
+                    style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                if (weightProfile!.safeMaxWeightKg > 0) ...[
+                  const SizedBox(height: 2),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Trần an toàn theo cơ thể: ≤ ${ExerciseWeightProfile.formatKg(weightProfile!.safeMaxWeightKg)}',
+                      style: const TextStyle(
+                        color: AppColors.statusWarning,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: weightProfile!.quickPresetsKg.map((presetKg) {
+                    final isSuggested = (presetKg - weightProfile!.suggestedWeightKg).abs() < 0.01;
+                    return ActionChip(
+                      label: Text(
+                        isSuggested
+                            ? '${ExerciseWeightProfile.formatCompactKg(presetKg)} ★'
+                            : ExerciseWeightProfile.formatCompactKg(presetKg),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.bold,
+                          color: isSuggested ? Colors.black : AppColors.textPrimary,
+                        ),
+                      ),
+                      backgroundColor: isSuggested ? AppColors.accentPrimary : AppColors.bgInput,
+                      side: BorderSide(
+                        color: isSuggested ? AppColors.accentPrimary : AppColors.borderCard,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        ctrl.text = presetKg % 1 == 0
+                            ? presetKg.toInt().toString()
+                            : presetKg.toStringAsFixed(1);
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+              ],
               // Nút tăng giảm nhanh 1 chạm
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -372,7 +435,13 @@ class ExerciseCardWidget extends StatelessWidget {
               ],
             ),
 
-            const SizedBox(height: 16),
+            // Smart Weight Memory & Suggestion Strip (hidden in readOnly mode)
+            if (!readOnly && weightProfile != null) ...[
+              const SizedBox(height: 10),
+              _buildWeightSuggestionBar(context, weightProfile!),
+            ],
+
+            const SizedBox(height: 12),
 
             // Table Header: SET | CŨ | KG | REPS | RPE | TICK
             Container(
@@ -431,6 +500,179 @@ class ExerciseCardWidget extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildWeightSuggestionBar(
+    BuildContext context,
+    ExerciseWeightProfile profile,
+  ) {
+    final isProg = profile.mode == WeightSuggestionMode.progression;
+    final isDeload = profile.mode == WeightSuggestionMode.deload;
+    final isInjuryGuard = profile.mode == WeightSuggestionMode.injuryGuard;
+    final isOptimalCeiling = profile.mode == WeightSuggestionMode.optimalCeiling;
+    final bool hasOverCeilingSet = profile.safeMaxWeightKg > 0 &&
+        exercise.sets.any((s) => s.weightKg > profile.safeMaxWeightKg + 0.1);
+
+    final accent = (isInjuryGuard || hasOverCeilingSet)
+        ? AppColors.statusDanger
+        : (isProg
+            ? AppColors.statusSuccess
+            : (isOptimalCeiling
+                ? AppColors.accentPrimary
+                : (isDeload ? AppColors.statusWarning : AppColors.accentSecondary)));
+
+    final summaryText = isInjuryGuard
+        ? 'Cảnh báo vượt trần (${ExerciseWeightProfile.formatCompactKg(profile.lastWeightKg ?? 0)}) → Đề xuất: ${ExerciseWeightProfile.formatCompactKg(profile.suggestedWeightKg)}'
+        : (profile.hasHistory
+            ? 'Quen: ${ExerciseWeightProfile.formatCompactKg(profile.habitualWeightKg)} × ${profile.typicalReps}  •  Gợi ý: ${ExerciseWeightProfile.formatCompactKg(profile.suggestedWeightKg)}'
+            : 'Khởi điểm an toàn: ${ExerciseWeightProfile.formatCompactKg(profile.suggestedWeightKg)} × ${profile.suggestedReps}');
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: accent.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: accent.withOpacity(0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                (isInjuryGuard || hasOverCeilingSet)
+                    ? Icons.health_and_safety_rounded
+                    : Icons.auto_graph_rounded,
+                size: 14,
+                color: accent,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  summaryText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (profile.safeMaxWeightKg > 0) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  flex: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: (hasOverCeilingSet
+                              ? AppColors.statusDanger
+                              : AppColors.textMuted)
+                          .withOpacity(0.14),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'Trần ≤ ${ExerciseWeightProfile.formatCompactKg(profile.safeMaxWeightKg)}',
+                      style: TextStyle(
+                        color: hasOverCeilingSet
+                            ? AppColors.statusDanger
+                            : AppColors.textSecondary,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            profile.reasonLabel,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 10.5,
+              height: 1.25,
+            ),
+          ),
+          if (hasOverCeilingSet && !isInjuryGuard) ...[
+            const SizedBox(height: 5),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.statusDanger.withOpacity(0.14),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: AppColors.statusDanger.withOpacity(0.35)),
+              ),
+              child: Text(
+                '⚠️ Có set vượt trần an toàn ${ExerciseWeightProfile.formatKg(profile.safeMaxWeightKg)} theo thể trạng — giảm tạ để phòng chấn thương.',
+                style: const TextStyle(
+                  color: AppColors.statusDanger,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+          if (profile.quickPresetsKg.isNotEmpty && onApplySuggestedWeight != null) ...[
+            const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: profile.quickPresetsKg.map((presetKg) {
+                  final isSuggested =
+                      (presetKg - profile.suggestedWeightKg).abs() < 0.01;
+                  final isHabitual = profile.hasHistory &&
+                      !isSuggested &&
+                      (presetKg - profile.habitualWeightKg).abs() < 0.01;
+                  final label = isSuggested
+                      ? '${ExerciseWeightProfile.formatCompactKg(presetKg)} ★'
+                      : (isHabitual
+                          ? '${ExerciseWeightProfile.formatCompactKg(presetKg)} (Quen)'
+                          : ExerciseWeightProfile.formatCompactKg(presetKg));
+
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(7),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        onApplySuggestedWeight!(presetKg);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: isSuggested
+                              ? accent.withOpacity(0.22)
+                              : AppColors.bgInput,
+                          borderRadius: BorderRadius.circular(7),
+                          border: Border.all(
+                            color: isSuggested ? accent : AppColors.borderCard,
+                          ),
+                        ),
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            color: isSuggested ? accent : AppColors.textPrimary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

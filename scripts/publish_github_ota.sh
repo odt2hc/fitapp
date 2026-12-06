@@ -145,10 +145,10 @@ fs_payload = {
         "releaseNotes": {
             "arrayValue": {
                 "values": [
-                    {"stringValue": "Gợi ý bài tập tiếp theo & Combo Thân trên / Thân dưới thông minh: tự động tránh trùng nhóm cơ đang mỏi, cân bằng Thân trên–Thân dưới & Mặt trước–Mặt sau, kèm chuỗi Superset tập chung."},
-                    {"stringValue": "Phát hành Website trực tuyến 24/7 tại https://fitapp-pt.web.app đồng bộ hai chiều với App điện thoại qua Firebase Firestore."},
-                    {"stringValue": f"Nâng cấp hệ thống cập nhật trực tuyến Cloud OTA 24/7 qua GitHub Releases HTTPS ({repo}) cho Wi-Fi và 4G/5G."},
-                    {"stringValue": "Khoa học Tập luyện (Progressive Overload, Compensation Tracking, Fatigue Management ACWR/Deload) & Tương quan InBody."},
+                    {"stringValue": "Chuẩn Cơ sinh học S&C & Nắm bắt Mức Tạ: áp dụng Progressive Overload cho bài đa khớp chủ lực (Squat, RDL, DL...) và Double Progression cho bài cô lập, kèm trần an toàn theo Cân nặng & InBody (SMM, % mỡ, tuổi, chấn thương)."},
+                    {"stringValue": "Chia sẻ Hồ sơ (Profile) Chế độ Chỉ Xem: tạo mã FIT-XXXXXX hoặc link Web (fitapp-pt.web.app/?share=...) để người nhận xem giáo án, InBody, dinh dưỡng & tiến độ mà không thể chỉnh sửa hay xóa dữ liệu."},
+                    {"stringValue": "Gợi ý bài tập tiếp theo & Combo Thân trên / Thân dưới thông minh: tránh trùng nhóm cơ đang mỏi, cân bằng Thân trên–Thân dưới & Mặt trước–Mặt sau, kèm chuỗi Superset tập chung."},
+                    {"stringValue": "Website trực tuyến 24/7 tại https://fitapp-pt.web.app đồng bộ hai chiều với App Android qua Firebase Firestore & Cloud OTA HTTPS."},
                 ]
             }
         },

@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import '../../models/biometrics.dart';
 import '../../models/client.dart';
 import '../../models/workout_session.dart';
+import 'biomechanical_load_standards.dart';
 import 'exercise_classifier.dart';
 import 'fitness_calculators.dart';
 import 'muscle_development_analyzer.dart';
@@ -55,8 +58,10 @@ class InBodyTrainingSynergy {
 /// Trạng thái quá tải tăng tiến (Progressive Overload) của một bài tập.
 enum OverloadStatus {
   progressing,
+  optimalCeiling,
   plateau,
   regressing,
+  overloadedRisk,
   maintaining,
   baseline,
 }
@@ -82,11 +87,15 @@ class WeeklyExerciseSnapshot {
   });
 }
 
-/// Đánh giá Progressive Overload cho từng bài tập kèm mục tiêu buổi tiếp theo.
+/// Đánh giá Progressive Overload cho từng bài tập kèm ngưỡng an toàn cơ thể & mục tiêu buổi tiếp theo.
 class ExerciseOverloadInsight {
   final String exerciseName;
   final String primaryMuscle;
   final OverloadStatus status;
+  final ExerciseOverloadRole role;
+  final double safeCeilingKg;
+  final double optimalMaxKg;
+  final double relativeBwRatio;
   final int weeksTracked;
   final int latestWeek;
   final double latestWeightKg;
@@ -104,6 +113,10 @@ class ExerciseOverloadInsight {
     required this.exerciseName,
     required this.primaryMuscle,
     required this.status,
+    this.role = ExerciseOverloadRole.primaryCompound,
+    this.safeCeilingKg = 0.0,
+    this.optimalMaxKg = 0.0,
+    this.relativeBwRatio = 0.0,
     required this.weeksTracked,
     required this.latestWeek,
     required this.latestWeightKg,
@@ -122,10 +135,14 @@ class ExerciseOverloadInsight {
     switch (status) {
       case OverloadStatus.progressing:
         return 'Tăng tiến';
+      case OverloadStatus.optimalCeiling:
+        return 'Đạt ngưỡng an toàn';
       case OverloadStatus.plateau:
         return 'Chững tải';
       case OverloadStatus.regressing:
         return 'Sụt tải';
+      case OverloadStatus.overloadedRisk:
+        return 'Vượt trần • Rủi ro';
       case OverloadStatus.maintaining:
         return 'Ổn định';
       case OverloadStatus.baseline:
@@ -139,8 +156,10 @@ class OverloadReport {
   final double overloadScorePct;
   final int multiWeekExercisesCount;
   final int progressingCount;
+  final int optimalCeilingCount;
   final int plateauCount;
   final int regressingCount;
+  final int overloadedRiskCount;
   final List<ExerciseOverloadInsight> trackedExercises;
   final String summaryAdvice;
 
@@ -148,8 +167,10 @@ class OverloadReport {
     required this.overloadScorePct,
     required this.multiWeekExercisesCount,
     required this.progressingCount,
+    this.optimalCeilingCount = 0,
     required this.plateauCount,
     required this.regressingCount,
+    this.overloadedRiskCount = 0,
     required this.trackedExercises,
     required this.summaryAdvice,
   });
@@ -372,22 +393,6 @@ class _WeekLoadAccumulator {
 
 /// Bộ phân tích Khoa học Tập luyện thuần Dart cho FitApp.
 class TrainingIntelligenceAnalyzer {
-  static const List<String> _compoundKeywords = [
-    'squat',
-    'deadlift',
-    'bench',
-    'press',
-    'row',
-    'rdl',
-    'leg',
-    'hip',
-    'pullup',
-    'pull-up',
-    'pulldown',
-    'chin',
-    'lunge',
-  ];
-
   static const List<String> _compensationKeywords = [
     'bù trừ',
     'lệch',
@@ -406,6 +411,8 @@ class TrainingIntelligenceAnalyzer {
   static TrainingIntelligenceReport evaluate({
     required List<WorkoutSession> sessions,
     BodyDevelopmentReport? bodyReport,
+    Client? client,
+    Biometrics? latestBiometrics,
   }) {
     final resolvedBodyReport = bodyReport ??
         MuscleDevelopmentAnalyzer.evaluate(
@@ -494,7 +501,11 @@ class TrainingIntelligenceAnalyzer {
       return _buildEmptyReport();
     }
 
-    final overload = _evaluateOverload(exerciseBuckets);
+    final overload = _evaluateOverload(
+      exerciseBuckets,
+      client: client,
+      latestBiometrics: latestBiometrics,
+    );
     final compensation = _evaluateCompensation(
       sessions: sortedSessions,
       bodyReport: resolvedBodyReport,
@@ -534,13 +545,17 @@ class TrainingIntelligenceAnalyzer {
   }
 
   static OverloadReport _evaluateOverload(
-    Map<String, _ExerciseWeekBucket> buckets,
-  ) {
+    Map<String, _ExerciseWeekBucket> buckets, {
+    Client? client,
+    Biometrics? latestBiometrics,
+  }) {
     final List<ExerciseOverloadInsight> insights = [];
     int multiWeekCount = 0;
     int progressingCount = 0;
+    int optimalCeilingCount = 0;
     int plateauCount = 0;
     int regressingCount = 0;
+    int overloadedRiskCount = 0;
 
     for (final bucket in buckets.values) {
       final weeks = bucket.byWeek.keys.toList()..sort();
@@ -582,6 +597,14 @@ class TrainingIntelligenceAnalyzer {
       }
 
       final latest = snapshots.last;
+      final assessment = BiomechanicalLoadStandards.assessExerciseLoad(
+        exerciseName: bucket.displayName,
+        primaryMuscle: bucket.primaryMuscle,
+        currentWorkingKg: latest.bestWeightKg,
+        client: client,
+        latestBiometrics: latestBiometrics,
+      );
+
       OverloadStatus status = OverloadStatus.baseline;
       double e1RmDeltaPct = 0.0;
       double weightDeltaKg = 0.0;
@@ -603,25 +626,45 @@ class TrainingIntelligenceAnalyzer {
         final isProgressing = e1RmDeltaPct >= 1.5 ||
             (weightDeltaKg > 0 && repsDelta >= -1) ||
             (weightDeltaKg == 0 && repsDelta >= 1);
+        final bool wasOverCeilingPrev = assessment.injuryRiskCeilingKg > 0 &&
+            prev.bestWeightKg > assessment.injuryRiskCeilingKg;
         final isRegressing =
-            e1RmDeltaPct <= -2.5 || (weightDeltaKg < 0 && repsDelta <= 0);
+            (e1RmDeltaPct <= -2.5 || (weightDeltaKg < 0 && repsDelta <= 0)) &&
+                !(wasOverCeilingPrev &&
+                    latest.bestWeightKg <= assessment.injuryRiskCeilingKg);
 
-        if (isProgressing) {
+        if (assessment.injuryRiskCeilingKg > 0 &&
+            latest.bestWeightKg > assessment.injuryRiskCeilingKg) {
+          status = OverloadStatus.overloadedRisk;
+          overloadedRiskCount++;
+        } else if (isProgressing) {
           status = OverloadStatus.progressing;
           progressingCount++;
         } else if (isRegressing) {
           status = OverloadStatus.regressing;
           regressingCount++;
+        } else if (assessment.optimalWorkingMaxKg > 0 &&
+            latest.bestWeightKg >= assessment.optimalWorkingMaxKg) {
+          status = OverloadStatus.optimalCeiling;
+          optimalCeilingCount++;
+        } else if (assessment.role ==
+                ExerciseOverloadRole.isolationAccessory ||
+            assessment.role == ExerciseOverloadRole.coreBodyweight) {
+          status = OverloadStatus.maintaining;
         } else if (_hasRecentPlateau(snapshots)) {
           status = OverloadStatus.plateau;
           plateauCount++;
         } else {
           status = OverloadStatus.maintaining;
         }
+      } else if (assessment.injuryRiskCeilingKg > 0 &&
+          latest.bestWeightKg > assessment.injuryRiskCeilingKg) {
+        status = OverloadStatus.overloadedRisk;
+        overloadedRiskCount++;
       }
 
       final target = _buildNextSessionTarget(
-        exerciseName: bucket.displayName,
+        assessment: assessment,
         latest: latest,
         status: status,
       );
@@ -631,6 +674,10 @@ class TrainingIntelligenceAnalyzer {
           exerciseName: bucket.displayName,
           primaryMuscle: bucket.primaryMuscle,
           status: status,
+          role: assessment.role,
+          safeCeilingKg: assessment.injuryRiskCeilingKg,
+          optimalMaxKg: assessment.optimalWorkingMaxKg,
+          relativeBwRatio: assessment.currentRelativeBwRatio,
           weeksTracked: snapshots.length,
           latestWeek: latest.weekNumber,
           latestWeightKg: latest.bestWeightKg,
@@ -653,20 +700,36 @@ class TrainingIntelligenceAnalyzer {
       return b.e1RmDeltaPct.abs().compareTo(a.e1RmDeltaPct.abs());
     });
 
-    final overloadScorePct = multiWeekCount > 0
-        ? (progressingCount / multiWeekCount) * 100.0
+    final compoundMultiWeek = insights
+        .where((e) => e.weeksTracked >= 2 && e.role.isCompoundOverloadTarget)
+        .toList();
+    final denomList = compoundMultiWeek.isNotEmpty
+        ? compoundMultiWeek
+        : insights.where((e) => e.weeksTracked >= 2).toList();
+    final int scoreNumerator = denomList
+        .where((e) =>
+            e.status == OverloadStatus.progressing ||
+            e.status == OverloadStatus.optimalCeiling)
+        .length;
+
+    final overloadScorePct = denomList.isNotEmpty
+        ? (scoreNumerator / denomList.length) * 100.0
         : (insights.isNotEmpty ? 75.0 : 0.0);
 
     final String advice;
-    if (multiWeekCount == 0) {
+    if (overloadedRiskCount > 0) {
       advice =
-          'Đã ghi nhận tuần nền (${insights.length} bài). Tập thêm từ tuần thứ 2 để đo tốc độ quá tải tăng tiến.';
+          '⚠️ Có $overloadedRiskCount bài tập đang vượt trần an toàn theo thể trạng/InBody — ưu tiên hạ về dưới ngưỡng bảo vệ để phòng chấn thương.';
+    } else if (multiWeekCount == 0) {
+      advice =
+          'Đã ghi nhận tuần nền (${insights.length} bài). Tập thêm từ tuần thứ 2 để đo quá tải tăng tiến trên các bài đa khớp chủ lực.';
     } else if (overloadScorePct >= 65) {
-      advice =
-          '$progressingCount/$multiWeekCount bài đang tăng tiến tốt theo mô hình Double Progression.';
+      advice = optimalCeilingCount > 0
+          ? '$progressingCount bài đang tăng tiến & $optimalCeilingCount bài đạt ngưỡng tối ưu an toàn theo thể trọng.'
+          : '$progressingCount/${denomList.length} bài chủ lực đang tăng tiến tốt theo mô hình Double Progression.';
     } else if (plateauCount > 0 || regressingCount > 0) {
       advice =
-          'Có $plateauCount bài chững tải và $regressingCount bài sụt tải — ưu tiên siết kỹ thuật hoặc điều chỉnh nhịp tăng rep.';
+          'Có $plateauCount bài chủ lực chững tải và $regressingCount bài sụt tải — ưu tiên siết kỹ thuật hoặc điều chỉnh nhịp tăng rep.';
     } else {
       advice =
           'Đa số bài tập đang giữ mức tạ ổn định; có thể chủ động tăng +1 rep ở các set RPE <= 8.';
@@ -676,8 +739,10 @@ class TrainingIntelligenceAnalyzer {
       overloadScorePct: overloadScorePct.clamp(0.0, 100.0),
       multiWeekExercisesCount: multiWeekCount,
       progressingCount: progressingCount,
+      optimalCeilingCount: optimalCeilingCount,
       plateauCount: plateauCount,
       regressingCount: regressingCount,
+      overloadedRiskCount: overloadedRiskCount,
       trackedExercises: insights,
       summaryAdvice: advice,
     );
@@ -685,16 +750,20 @@ class TrainingIntelligenceAnalyzer {
 
   static int _overloadSortWeight(OverloadStatus status) {
     switch (status) {
-      case OverloadStatus.regressing:
+      case OverloadStatus.overloadedRisk:
         return 0;
-      case OverloadStatus.plateau:
+      case OverloadStatus.regressing:
         return 1;
-      case OverloadStatus.progressing:
+      case OverloadStatus.plateau:
         return 2;
-      case OverloadStatus.maintaining:
+      case OverloadStatus.progressing:
         return 3;
-      case OverloadStatus.baseline:
+      case OverloadStatus.optimalCeiling:
         return 4;
+      case OverloadStatus.maintaining:
+        return 5;
+      case OverloadStatus.baseline:
+        return 6;
     }
   }
 
@@ -717,17 +786,26 @@ class TrainingIntelligenceAnalyzer {
   }
 
   static (String, String) _buildNextSessionTarget({
-    required String exerciseName,
+    required ExerciseLoadAssessment assessment,
     required WeeklyExerciseSnapshot latest,
     required OverloadStatus status,
   }) {
-    final lower = exerciseName.toLowerCase();
-    final isCompound = _compoundKeywords.any(lower.contains);
+    final ceiling = assessment.injuryRiskCeilingKg;
+    final optimalMax = assessment.optimalWorkingMaxKg;
+    final step = assessment.recommendedStepKg;
 
-    if (latest.bestWeightKg <= 0) {
+    if (assessment.role == ExerciseOverloadRole.coreBodyweight ||
+        latest.bestWeightKg <= 0) {
       return (
         '+1–2 reps',
-        'Bài bodyweight: giữ biên độ chuẩn và tăng thêm 1–2 reps ở tuần ${latest.weekNumber + 1}.',
+        'Bài bodyweight/core: giữ trục cột sống trung lập và tăng thêm 1–2 reps ở tuần ${latest.weekNumber + 1}.',
+      );
+    }
+
+    if (status == OverloadStatus.overloadedRisk) {
+      return (
+        'Hạ về ≤ ${_fmtNum(ceiling)} kg',
+        'Đang vượt trần an toàn cơ thể (${_fmtNum(latest.bestWeightKg)}kg > ${_fmtNum(ceiling)}kg): giảm tạ về ≤ ${_fmtNum(optimalMax)}–${_fmtNum(ceiling)}kg để bảo vệ cột sống, gân & khớp.',
       );
     }
 
@@ -745,18 +823,42 @@ class TrainingIntelligenceAnalyzer {
       );
     }
 
-    if (latest.avgRpe <= 8.0) {
-      if (isCompound) {
-        final nextWeight = latest.bestWeightKg + 2.5;
+    if (status == OverloadStatus.optimalCeiling ||
+        (optimalMax > 0 && latest.bestWeightKg >= optimalMax)) {
+      return (
+        'Giữ tạ • Chuẩn Tempo',
+        'Đã chạm vùng tải tối ưu theo thể trọng (${_fmtNum(latest.bestWeightKg)}kg, trần ${_fmtNum(ceiling)}kg). Ưu tiên kiểm soát biên độ & +1 rep thay vì ép thêm tạ.',
+      );
+    }
+
+    if (assessment.role == ExerciseOverloadRole.isolationAccessory) {
+      final canStepIso = latest.repsAtBestWeight >= assessment.repRangeMax &&
+          latest.avgRpe <= 7.5 &&
+          (optimalMax <= 0 || latest.bestWeightKg + step <= optimalMax);
+      if (canStepIso) {
+        final nextW = latest.bestWeightKg + step;
         return (
-          '+2.5 kg',
-          'Còn dư sức (RPE @${latest.avgRpe.toStringAsFixed(1)}). Mục tiêu buổi tới: ${_fmtNum(nextWeight)} kg × ${latest.repsAtBestWeight} reps.',
+          '+${_fmtNum(step)} kg',
+          'Bài cô lập đã chạm đỉnh ${latest.repsAtBestWeight} reps nhẹ (@${latest.avgRpe.toStringAsFixed(1)}). Nhích lên ${_fmtNum(nextW)} kg × ${assessment.repRangeMin} reps.',
         );
       }
+      final nextRep = (latest.repsAtBestWeight + 1).clamp(1, assessment.repRangeMax);
       return (
-        '+1–2 reps',
-        'Nhóm cơ phụ ở RPE @${latest.avgRpe.toStringAsFixed(1)}. Tăng lên ${latest.repsAtBestWeight + 1}–${latest.repsAtBestWeight + 2} reps hoặc +1.25 kg.',
+        '+1–2 reps • Tempo',
+        'Bài cô lập ưu tiên tăng reps (${latest.repsAtBestWeight} → $nextRep–${assessment.repRangeMax}) & cảm nhận cơ thay vì đua mức tạ.',
       );
+    }
+
+    if (latest.avgRpe <= 8.0) {
+      final double cappedNext = ceiling > 0
+          ? math.min(latest.bestWeightKg + step, ceiling)
+          : latest.bestWeightKg + step;
+      if (cappedNext > latest.bestWeightKg) {
+        return (
+          '+${_fmtNum(cappedNext - latest.bestWeightKg)} kg',
+          'Còn dư sức (RPE @${latest.avgRpe.toStringAsFixed(1)}). Mục tiêu buổi tới: ${_fmtNum(cappedNext)} kg × ${latest.repsAtBestWeight} reps (trần an toàn ${_fmtNum(ceiling)} kg).',
+        );
+      }
     }
 
     return (
@@ -971,6 +1073,23 @@ class TrainingIntelligenceAnalyzer {
             severity: CompensationRiskLevel.caution,
             title: 'Ghi chú T${session.weekNumber}•B${session.sessionNumber} ($matched)',
             detail: snippet,
+          ),
+        );
+      }
+    }
+
+    // 6. Biomechanical Ceiling / Injury Risk Detector
+    for (final insight in overloadInsights) {
+      if (insight.status == OverloadStatus.overloadedRisk &&
+          insight.safeCeilingKg > 0) {
+        balanceScore -= 14;
+        alerts.add(
+          CompensationAlert(
+            type: 'biomech_ceiling',
+            severity: CompensationRiskLevel.warning,
+            title: 'Cảnh báo vượt ngưỡng tạ cơ thể ở ${insight.exerciseName}',
+            detail:
+                'Mức ${_fmtNum(insight.latestWeightKg)} kg vượt trần an toàn ${_fmtNum(insight.safeCeilingKg)} kg theo cân nặng/thể trạng — nguy cơ chấn thương cao.',
           ),
         );
       }

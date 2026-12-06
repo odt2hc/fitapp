@@ -21,11 +21,17 @@ import 'inbody_ocr_scan_screen.dart';
 class BiometricsDashboardScreen extends StatefulWidget {
   final Client client;
   final String programId;
+  final bool readOnly;
+  final List<Biometrics>? overrideBiometrics;
+  final List<WorkoutSession>? overrideSessions;
 
   const BiometricsDashboardScreen({
     super.key,
     required this.client,
     this.programId = 'program_strength_phase3',
+    this.readOnly = false,
+    this.overrideBiometrics,
+    this.overrideSessions,
   });
 
   @override
@@ -45,12 +51,26 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
     if (_biometricsStream == null ||
         _currentClientId != widget.client.id ||
         _currentProgramId != widget.programId) {
-      final firestore = Provider.of<FirestoreService>(context, listen: false);
       _currentClientId = widget.client.id;
       _currentProgramId = widget.programId;
+      _initStreams();
+    }
+  }
+
+  void _initStreams() {
+    if (widget.overrideBiometrics != null) {
+      _biometricsStream = Stream.value(widget.overrideBiometrics!);
+    } else {
+      final firestore = Provider.of<FirestoreService>(context, listen: false);
       _biometricsStream = firestore.getBiometricsStream(widget.client.id);
-      _sessionsStream = firestore.getAllClientSessionsStream(
-          widget.client.id, widget.programId);
+    }
+
+    if (widget.overrideSessions != null) {
+      _sessionsStream = Stream.value(widget.overrideSessions!);
+    } else {
+      final firestore = Provider.of<FirestoreService>(context, listen: false);
+      _sessionsStream =
+          firestore.getAllClientSessionsStream(widget.client.id, widget.programId);
     }
   }
 
@@ -58,13 +78,13 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
   void didUpdateWidget(BiometricsDashboardScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.client.id != widget.client.id ||
-        oldWidget.programId != widget.programId) {
-      final firestore = Provider.of<FirestoreService>(context, listen: false);
+        oldWidget.programId != widget.programId ||
+        oldWidget.overrideBiometrics != widget.overrideBiometrics ||
+        oldWidget.overrideSessions != widget.overrideSessions ||
+        oldWidget.readOnly != widget.readOnly) {
       _currentClientId = widget.client.id;
       _currentProgramId = widget.programId;
-      _biometricsStream = firestore.getBiometricsStream(widget.client.id);
-      _sessionsStream = firestore.getAllClientSessionsStream(
-          widget.client.id, widget.programId);
+      _initStreams();
       setState(() {
         _chartMetric = 'weight';
       });
@@ -438,7 +458,9 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final firestore = Provider.of<FirestoreService>(context);
+    final firestore = widget.overrideBiometrics != null && widget.overrideSessions != null
+        ? null
+        : Provider.of<FirestoreService>(context, listen: false);
 
     return Scaffold(
       backgroundColor: const Color(0xFF070D14),
@@ -462,22 +484,25 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.camera_alt, color: AppColors.accentSecondary, size: 21),
-            tooltip: 'Quét / Tải ảnh InBody OCR',
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            padding: EdgeInsets.zero,
-            visualDensity: VisualDensity.compact,
-            onPressed: () => _openInBodyScanScreen(context, autoPickImage: false),
-          ),
-          const SizedBox(width: 4),
-        ],
+        actions: widget.readOnly
+            ? null
+            : [
+                IconButton(
+                  icon: const Icon(Icons.camera_alt, color: AppColors.accentSecondary, size: 21),
+                  tooltip: 'Quét / Tải ảnh InBody OCR',
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _openInBodyScanScreen(context, autoPickImage: false),
+                ),
+                const SizedBox(width: 4),
+              ],
       ),
       body: RefreshIndicator(
         color: AppColors.accentPrimary,
         backgroundColor: AppColors.bgCard,
         onRefresh: () async {
+          if (widget.readOnly || firestore == null) return;
           await firestore.refreshBiometrics(widget.client.id);
           await firestore.refreshProgramSessions(
               widget.client.id, widget.programId);
@@ -519,6 +544,8 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                 final trainingReport = TrainingIntelligenceAnalyzer.evaluate(
                   sessions: sessions,
                   bodyReport: bodyReport,
+                  client: widget.client,
+                  latestBiometrics: latest,
                 );
                 final synergy = TrainingIntelligenceAnalyzer.evaluateInBodySynergy(
                   training: trainingReport,
@@ -912,9 +939,10 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                     ),
                   ],
                   const Spacer(),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.textMuted),
-                    tooltip: 'Xóa bản ghi',
+                  if (!widget.readOnly)
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.textMuted),
+                      tooltip: 'Xóa bản ghi',
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                     visualDensity: VisualDensity.compact,
@@ -1105,13 +1133,17 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
                   children: [
                     Icon(Icons.badge_outlined, color: AppColors.accentPrimary, size: 18),
                     SizedBox(width: 8),
-                    Text(
-                      'THÔNG SỐ HỒ SƠ HỌC VIÊN',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.5,
-                        color: AppColors.textPrimary,
+                    Expanded(
+                      child: Text(
+                        'THÔNG SỐ HỒ SƠ HỌC VIÊN',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.5,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                     ),
                   ],
@@ -1153,85 +1185,110 @@ class _BiometricsDashboardScreenState extends State<BiometricsDashboardScreen> {
           ),
           const SizedBox(height: 22),
 
-          if (hasWeight) ...[
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.accentSecondary,
-                foregroundColor: Colors.black,
-                minimumSize: const Size(double.infinity, 50),
+          if (widget.readOnly) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.bgCard,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.borderCard),
+              ),
+              child: const Text(
+                'Hồ sơ được chia sẻ hiện chưa có bản ghi InBody nào.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+              ),
+            ),
+          ] else ...[
+            if (hasWeight) ...[
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accentSecondary,
+                  foregroundColor: Colors.black,
+                  minimumSize: const Size(double.infinity, 50),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: const Icon(Icons.flag_rounded, size: 20),
+                label: Text(
+                  'THIẾT LẬP MỐC BAN ĐẦU (${widget.client.weight!.toStringAsFixed(1)} KG)',
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+                ),
+                onPressed: () async {
+                  final bio = Biometrics(
+                    id: const Uuid().v4(),
+                    date: DateTime.now(),
+                    weight: widget.client.weight!,
+                    bmr: refBmr,
+                    tdee: refTdee,
+                    activityFactor: 1.55,
+                    skeletalMuscleMass: widget.client.weight! * (widget.client.isMale ? 0.48 : 0.40),
+                  );
+                  await Provider.of<FirestoreService>(context, listen: false)
+                      .addBiometrics(widget.client.id, bio);
+                  HapticFeedback.mediumImpact();
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
+
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.accentSecondary,
+                side: const BorderSide(color: AppColors.accentSecondary, width: 1.2),
+                minimumSize: const Size(double.infinity, 48),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              icon: const Icon(Icons.flag_rounded, size: 20),
-              label: Text(
-                'THIẾT LẬP MỐC BAN ĐẦU (${widget.client.weight!.toStringAsFixed(1)} KG)',
-                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+              icon: const Icon(Icons.add_photo_alternate_outlined, size: 20),
+              label: const Text(
+                'TẢI ẢNH PHIẾU INBODY TỪ MÁY',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
-              onPressed: () async {
-                final bio = Biometrics(
-                  id: const Uuid().v4(),
-                  date: DateTime.now(),
-                  weight: widget.client.weight!,
-                  bmr: refBmr,
-                  tdee: refTdee,
-                  activityFactor: 1.55,
-                  skeletalMuscleMass: widget.client.weight! * (widget.client.isMale ? 0.48 : 0.40),
-                );
-                await Provider.of<FirestoreService>(context, listen: false)
-                    .addBiometrics(widget.client.id, bio);
-                HapticFeedback.mediumImpact();
-              },
+              onPressed: () => _openInBodyScanScreen(context, autoPickImage: true),
             ),
             const SizedBox(height: 12),
+
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.textPrimary,
+                minimumSize: const Size(double.infinity, 48),
+                backgroundColor: AppColors.bgInput,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              icon: const Icon(Icons.edit_note, size: 22, color: AppColors.accentPrimary),
+              label: const Text(
+                'GHI NHẬN CHỈ SỐ INBODY THỦ CÔNG',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+              onPressed: () => _showAddBiometricsSheet(context),
+            ),
           ],
-
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.accentSecondary,
-              side: const BorderSide(color: AppColors.accentSecondary, width: 1.2),
-              minimumSize: const Size(double.infinity, 48),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            icon: const Icon(Icons.add_photo_alternate_outlined, size: 20),
-            label: const Text(
-              'TẢI ẢNH PHIẾU INBODY TỪ MÁY',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-            ),
-            onPressed: () => _openInBodyScanScreen(context, autoPickImage: true),
-          ),
-          const SizedBox(height: 12),
-
-          TextButton.icon(
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.textPrimary,
-              minimumSize: const Size(double.infinity, 48),
-              backgroundColor: AppColors.bgInput,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            icon: const Icon(Icons.edit_note, size: 22, color: AppColors.accentPrimary),
-            label: const Text(
-              'GHI NHẬN CHỈ SỐ INBODY THỦ CÔNG',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-            ),
-            onPressed: () => _showAddBiometricsSheet(context),
-          ),
         ],
       ),
     );
   }
 
   Widget _buildInfoCol(String label, String value, Color valueColor) {
-    return Column(
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.textMuted),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: valueColor),
-        ),
-      ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Column(
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.textMuted),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: valueColor),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -103,5 +103,5 @@ cp build/app/outputs/flutter-apk/app-release.apk ~/Downloads/FitApp-v1.1.1+3_$(d
 - Phiên bản đang chạy trên thiết bị được hiển thị mờ ở cuối danh sách học viên và màn hình đăng nhập:
   `FITAPP v1.1.0 (Build 2) • Chạm để kiểm tra cập nhật`
 - Người dùng chỉ cần chạm vào dòng này hoặc chọn **"Kiểm tra cập nhật"** trong menu 3 chấm để tải và cài đè tự động.
-- Máy chủ Cloud OTA 24/7 hỗ trợ download mọi lúc (Wi-Fi/4G/5G): `https://github.com/odt2hc/fitapp/releases/download/v1.7.3/FitApp-v1.7.3-release.apk` (hoặc `https://github.com/odt2hc/fitapp/releases/latest/download/FitApp-latest.apk`).
+- Máy chủ Cloud OTA 24/7 hỗ trợ download mọi lúc (Wi-Fi/4G/5G): `https://github.com/odt2hc/fitapp/releases/download/v1.7.4/FitApp-v1.7.4-release.apk` (hoặc `https://github.com/odt2hc/fitapp/releases/latest/download/FitApp-latest.apk`).
 - Website trực tuyến 24/7: `https://fitapp-pt.web.app`.

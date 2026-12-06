@@ -14,7 +14,7 @@ class GymMacroRingCard extends StatelessWidget {
   final double? clientWeightKg;
   final double? fallbackBmr;
   final double? fallbackTdee;
-  final VoidCallback onEditMacro;
+  final VoidCallback? onEditMacro;
   final VoidCallback? onImportExcel;
 
   const GymMacroRingCard({
@@ -23,7 +23,7 @@ class GymMacroRingCard extends StatelessWidget {
     this.clientWeightKg,
     this.fallbackBmr,
     this.fallbackTdee,
-    required this.onEditMacro,
+    this.onEditMacro,
     this.onImportExcel,
   });
 
@@ -164,45 +164,46 @@ class GymMacroRingCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                   ],
-                  Material(
-                    color: AppColors.accentPrimary.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(9),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: onEditMacro,
-                      child: Container(
-                        height: 32,
-                        padding: const EdgeInsets.symmetric(horizontal: 9),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(9),
-                          border: Border.all(
-                            color: AppColors.accentPrimary.withOpacity(0.45),
-                            width: 1,
+                  if (onEditMacro != null)
+                    Material(
+                      color: AppColors.accentPrimary.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(9),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: onEditMacro,
+                        child: Container(
+                          height: 32,
+                          padding: const EdgeInsets.symmetric(horizontal: 9),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(
+                              color: AppColors.accentPrimary.withOpacity(0.45),
+                              width: 1,
+                            ),
                           ),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.tune_rounded,
-                              size: 14,
-                              color: AppColors.accentPrimary,
-                            ),
-                            SizedBox(width: 4),
-                            Text(
-                              'Sửa',
-                              style: TextStyle(
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.tune_rounded,
+                                size: 14,
                                 color: AppColors.accentPrimary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
                               ),
-                            ),
-                          ],
+                              SizedBox(width: 4),
+                              Text(
+                                'Sửa',
+                                style: TextStyle(
+                                  color: AppColors.accentPrimary,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ],
@@ -655,13 +656,13 @@ class _RingSegment {
 class GymDailyFuelHeader extends StatelessWidget {
   final int completedMeals;
   final int totalMeals;
-  final VoidCallback onAddMeal;
+  final VoidCallback? onAddMeal;
 
   const GymDailyFuelHeader({
     super.key,
     required this.completedMeals,
     required this.totalMeals,
-    required this.onAddMeal,
+    this.onAddMeal,
   });
 
   @override
@@ -723,34 +724,36 @@ class GymDailyFuelHeader extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              OutlinedButton(
-                onPressed: onAddMeal,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.accentPrimary,
-                  backgroundColor: AppColors.accentPrimary.withOpacity(0.08),
-                  side: BorderSide(
-                    color: AppColors.accentPrimary.withOpacity(0.45),
-                    width: 1.0,
+              if (onAddMeal != null) ...[
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  onPressed: onAddMeal,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.accentPrimary,
+                    backgroundColor: AppColors.accentPrimary.withOpacity(0.08),
+                    side: BorderSide(
+                      color: AppColors.accentPrimary.withOpacity(0.45),
+                      width: 1.0,
+                    ),
+                    minimumSize: const Size(0, 34),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
                   ),
-                  minimumSize: const Size(0, 34),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 6,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(9),
+                  child: const Text(
+                    '+ Thêm bữa',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
-                child: const Text(
-                  '+ Thêm bữa',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
+              ],
             ],
           ),
           const SizedBox(height: 10),
@@ -805,8 +808,8 @@ class GymMealTimelineCard extends StatelessWidget {
   final MealItem meal;
   final int index;
   final bool isLast;
-  final VoidCallback onToggleComplete;
-  final VoidCallback onEdit;
+  final VoidCallback? onToggleComplete;
+  final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 
   static final RegExp _trailingKcalRegex = RegExp(
@@ -819,8 +822,8 @@ class GymMealTimelineCard extends StatelessWidget {
     required this.meal,
     required this.index,
     required this.isLast,
-    required this.onToggleComplete,
-    required this.onEdit,
+    this.onToggleComplete,
+    this.onEdit,
     this.onDelete,
   });
 
@@ -989,22 +992,24 @@ class GymMealTimelineCard extends StatelessWidget {
                             ),
                           ),
                         ],
-                        const SizedBox(width: 2),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.edit_outlined,
-                            size: 16,
-                            color: AppColors.textMuted,
+                        if (onEdit != null) ...[
+                          const SizedBox(width: 2),
+                          IconButton(
+                            icon: const Icon(
+                              Icons.edit_outlined,
+                              size: 16,
+                              color: AppColors.textMuted,
+                            ),
+                            tooltip: 'Chỉnh sửa bữa ăn',
+                            constraints: const BoxConstraints(
+                              minWidth: 32,
+                              minHeight: 32,
+                            ),
+                            padding: EdgeInsets.zero,
+                            visualDensity: VisualDensity.compact,
+                            onPressed: onEdit,
                           ),
-                          tooltip: 'Chỉnh sửa bữa ăn',
-                          constraints: const BoxConstraints(
-                            minWidth: 32,
-                            minHeight: 32,
-                          ),
-                          padding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
-                          onPressed: onEdit,
-                        ),
+                        ],
                         if (onDelete != null)
                           IconButton(
                             icon: const Icon(

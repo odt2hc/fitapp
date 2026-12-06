@@ -3,7 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
 import '../core/utils/exercise_classifier.dart';
+import '../core/utils/exercise_weight_advisor.dart';
 import '../core/utils/workout_recommendation_engine.dart';
+import '../models/biometrics.dart';
+import '../models/client.dart';
 import '../models/exercise.dart';
 import '../models/workout_exercise.dart';
 import '../models/workout_session.dart';
@@ -15,6 +18,8 @@ class ExercisePickerModal extends StatefulWidget {
   final List<WorkoutExercise> currentSessionExercises;
   final WorkoutSession? currentSession;
   final List<WorkoutSession> recentProgramSessions;
+  final Client? client;
+  final Biometrics? latestBiometrics;
   final int? initialTabIndex;
   final ComboCategory initialComboFilter;
   final bool isSwapMode;
@@ -26,6 +31,8 @@ class ExercisePickerModal extends StatefulWidget {
     this.currentSessionExercises = const [],
     this.currentSession,
     this.recentProgramSessions = const [],
+    this.client,
+    this.latestBiometrics,
     this.initialTabIndex,
     this.initialComboFilter = ComboCategory.all,
     this.isSwapMode = false,
@@ -204,13 +211,20 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
                     recentProgramSessions: widget.recentProgramSessions,
                   );
 
+                  final weightProfiles = ExerciseWeightAdvisor.buildProfilesMap(
+                    historySessions: widget.recentProgramSessions,
+                    client: widget.client,
+                    latestBiometrics: widget.latestBiometrics,
+                    excludeSessionId: widget.currentSession?.id,
+                  );
+
                   if (_activeTab == 0) {
-                    return _buildRecommendationsTab(allExercises, balanceSnapshot);
+                    return _buildRecommendationsTab(allExercises, balanceSnapshot, weightProfiles);
                   }
                   if (_activeTab == 1 && _hasComboTab) {
-                    return _buildCombosTab(allExercises, balanceSnapshot);
+                    return _buildCombosTab(allExercises, balanceSnapshot, weightProfiles);
                   }
-                  return _buildLibraryTab(allExercises, balanceSnapshot);
+                  return _buildLibraryTab(allExercises, balanceSnapshot, weightProfiles);
                 },
               ),
             ),
@@ -288,6 +302,7 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
   Widget _buildRecommendationsTab(
     List<Exercise> allExercises,
     WorkoutBalanceSnapshot balance,
+    Map<String, ExerciseWeightProfile> weightProfiles,
   ) {
     final recommendations = WorkoutRecommendationEngine.recommendNextExercises(
       library: allExercises,
@@ -362,7 +377,7 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
                   itemCount: recommendations.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (context, idx) =>
-                      _buildRecommendationCard(recommendations[idx]),
+                      _buildRecommendationCard(recommendations[idx], weightProfiles),
                 ),
         ),
       ],
@@ -524,9 +539,30 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
     );
   }
 
-  Widget _buildRecommendationCard(NextExerciseRecommendation rec) {
+  ExerciseWeightProfile _resolveWeightProfile(
+    Exercise ex,
+    Map<String, ExerciseWeightProfile> weightProfiles,
+  ) {
+    final key = ExerciseWeightAdvisor.canonicalKey(ex.name);
+    return weightProfiles[key] ??
+        ExerciseWeightAdvisor.suggestForExercise(
+          exerciseName: ex.name,
+          primaryMuscle: ex.primaryMuscle,
+          equipment: ex.equipment,
+          category: ex.category,
+          historySessions: const [],
+          client: widget.client,
+          latestBiometrics: widget.latestBiometrics,
+        );
+  }
+
+  Widget _buildRecommendationCard(
+    NextExerciseRecommendation rec,
+    Map<String, ExerciseWeightProfile> weightProfiles,
+  ) {
     final ex = rec.exercise;
     final bio = rec.biomechanics;
+    final weightProf = _resolveWeightProfile(ex, weightProfiles);
     final scoreColor = rec.hasFatigueWarning
         ? AppColors.statusWarning
         : (rec.matchScore >= 75 ? AppColors.statusSuccess : AppColors.accentPrimary);
@@ -619,6 +655,13 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
                         ),
                         if (rec.isSupersetWithLast)
                           _buildMiniPill('Tập chung / Superset', AppColors.accentPrimary),
+                        if (weightProf.suggestedWeightKg > 0)
+                          _buildMiniPill(
+                            weightProf.hasHistory
+                                ? 'Quen ${ExerciseWeightProfile.formatCompactKg(weightProf.habitualWeightKg)} → ${ExerciseWeightProfile.formatCompactKg(weightProf.suggestedWeightKg)}'
+                                : 'Gợi ý ~${ExerciseWeightProfile.formatCompactKg(weightProf.suggestedWeightKg)}',
+                            const Color(0xFF9C27B0),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -676,6 +719,7 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
   Widget _buildCombosTab(
     List<Exercise> allExercises,
     WorkoutBalanceSnapshot balance,
+    Map<String, ExerciseWeightProfile> weightProfiles,
   ) {
     final combos = WorkoutRecommendationEngine.buildSuggestedCombos(
       library: allExercises,
@@ -739,7 +783,7 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                   itemCount: combos.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (context, idx) => _buildComboCard(combos[idx]),
+                  itemBuilder: (context, idx) => _buildComboCard(combos[idx], weightProfiles),
                 ),
         ),
       ],
@@ -758,7 +802,10 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
     return 'SS$idx';
   }
 
-  Widget _buildComboCard(SuggestedExerciseCombo combo) {
+  Widget _buildComboCard(
+    SuggestedExerciseCombo combo,
+    Map<String, ExerciseWeightProfile> weightProfiles,
+  ) {
     final alreadySet = combo.alreadyInSessionNames.toSet();
     final hasFatigueWarning = combo.fatiguedWarnings.isNotEmpty;
 
@@ -834,6 +881,10 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
             final ex = combo.exercises[i];
             final bio = combo.itemBiomechanics[i];
             final inSession = alreadySet.contains(ex.name);
+            final wp = _resolveWeightProfile(ex, weightProfiles);
+            final loadHint = wp.suggestedWeightKg > 0
+                ? ' • ${wp.hasHistory ? "Quen" : "~"} ${ExerciseWeightProfile.formatCompactKg(wp.suggestedWeightKg)}'
+                : '';
             return Padding(
               padding: const EdgeInsets.only(bottom: 5),
               child: Row(
@@ -865,7 +916,7 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    inSession ? 'Đã có' : '${bio.specificMuscle} • ${bio.planeLabel}',
+                    inSession ? 'Đã có' : '${bio.specificMuscle}$loadHint',
                     style: TextStyle(
                       color: inSession ? AppColors.statusSuccess : AppColors.textMuted,
                       fontSize: 11,
@@ -942,6 +993,7 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
   Widget _buildLibraryTab(
     List<Exercise> allExercises,
     WorkoutBalanceSnapshot balance,
+    Map<String, ExerciseWeightProfile> weightProfiles,
   ) {
     final existingKeys = widget.currentSessionExercises
         .map((e) => WorkoutRecommendationEngine.canonicalKey(e.exerciseName))
@@ -1135,6 +1187,8 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
                     final isFatigued =
                         balance.muscleFatigue[bio.specificMuscle]?.level ==
                             MuscleFatigueLevel.fatigued;
+                    final learnedProfile =
+                        weightProfiles[ExerciseWeightAdvisor.canonicalKey(ex.name)];
 
                     return Material(
                       color: Colors.transparent,
@@ -1159,6 +1213,12 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
                             ] else if (isFatigued) ...[
                               const SizedBox(width: 6),
                               _buildMiniPill('Đang mỏi', AppColors.statusWarning),
+                            ] else if (learnedProfile != null && learnedProfile.hasHistory && learnedProfile.habitualWeightKg > 0) ...[
+                              const SizedBox(width: 6),
+                              _buildMiniPill(
+                                'Quen ${ExerciseWeightProfile.formatCompactKg(learnedProfile.habitualWeightKg)}',
+                                AppColors.accentPrimary,
+                              ),
                             ],
                           ],
                         ),

@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../../models/biometrics.dart';
+import '../../models/client.dart';
 import '../../models/workout_session.dart';
 import '../../models/workout_set.dart';
+import 'biomechanical_load_standards.dart';
 import 'exercise_classifier.dart';
 
 /// Điểm dữ liệu lịch sử và dự phóng 1RM
@@ -209,6 +213,7 @@ class FitnessCalculators {
     required List<WorkoutSession> sessions,
     Biometrics? latestBiometrics,
     Biometrics? previousBiometrics,
+    Client? client,
     double? clientWeight,
   }) {
     final lowerName = exerciseName.toLowerCase();
@@ -370,20 +375,40 @@ class FitnessCalculators {
         : (sessionPoints.length >= 2 ? sessionGainKg : 0.0);
     final totalGainPct = baseline1Rm > 0 ? ((current1Rm - baseline1Rm) / baseline1Rm) * 100 : 0.0;
 
-    // Dự phóng 3 tháng (12 tuần - Macrocycle)
-    // Dựa trên mức tạ THỰC TẾ hiện tại và vận tốc tăng tiến THỰC TẾ
-    final remainingWeeks = (12 - totalWeeksCount).clamp(1, 12);
-    final baseVelocity = weeklyVelocityKg > 0 ? weeklyVelocityKg : 2.0;
-    final attenuatedVelocity = (baseVelocity * 0.85).clamp(0.5, 4.0);
-    final projected3MonthGainKg = attenuatedVelocity * remainingWeeks;
-    final projected3Month1Rm = current1Rm + projected3MonthGainKg;
+    // Đánh giá ngưỡng cơ sinh học & vai trò bài tập theo thể trạng
+    final assessment = BiomechanicalLoadStandards.assessExerciseLoad(
+      exerciseName: exerciseName,
+      currentWorkingKg: current1Rm / 1.25,
+      client: client,
+      latestBiometrics: latestBiometrics,
+      fallbackWeightKg: realWeight,
+    );
+    final double structuralCeiling1Rm = assessment.structural1RmCeilingKg > 0
+        ? assessment.structural1RmCeilingKg
+        : 400.0;
+    final bool isIsolationOrCore =
+        assessment.role == ExerciseOverloadRole.isolationAccessory ||
+            assessment.role == ExerciseOverloadRole.coreBodyweight;
 
-    // Danh sách điểm dự phóng từ điểm thực tế đến tuần 12
+    // Dự phóng 3 tháng (12 tuần - Macrocycle) có tiệm cận giảm tốc & trần cấu trúc an toàn
+    final double baseVelocity = isIsolationOrCore
+        ? (weeklyVelocityKg > 0 ? weeklyVelocityKg : 0.25)
+        : (weeklyVelocityKg > 0 ? weeklyVelocityKg : 1.75);
+    final double attenuatedVelocity = isIsolationOrCore
+        ? (baseVelocity * 0.65).clamp(0.15, 0.50)
+        : (baseVelocity * 0.85).clamp(0.5, 3.5);
+
     final List<OneRmHistoryPoint> projected3MonthHistory = List.from(weeklyPoints);
     double lastVal = current1Rm;
     final lastWeekNum = sortedWeeks.isNotEmpty ? sortedWeeks.last : 1;
     for (int w = lastWeekNum + 1; w <= 12; w++) {
-      lastVal += attenuatedVelocity;
+      if (structuralCeiling1Rm > lastVal) {
+        final gap = structuralCeiling1Rm - lastVal;
+        final double step = isIsolationOrCore
+            ? math.min(attenuatedVelocity, gap * 0.15)
+            : math.min(attenuatedVelocity, math.max(0.0, gap * 0.18));
+        lastVal += step;
+      }
       projected3MonthHistory.add(OneRmHistoryPoint(
         label: 'T$w (Dự kiến)',
         oneRm: double.parse(lastVal.toStringAsFixed(1)),
@@ -391,25 +416,62 @@ class FitnessCalculators {
         isProjected: true,
       ));
     }
+    final projected3Month1Rm = double.parse(
+      math.max(current1Rm, math.min(lastVal, math.max(current1Rm, structuralCeiling1Rm)))
+          .toStringAsFixed(1),
+    );
+    final projected3MonthGainKg =
+        double.parse((projected3Month1Rm - current1Rm).toStringAsFixed(1));
 
     // Tính tương quan InBody
     final double relativeStrengthRatio = (realWeight != null && realWeight > 0)
         ? calculateStrengthToWeightRatio(estimated1RMKg: current1Rm, bodyWeightKg: realWeight)
         : 0.0;
-    final String strengthTier = (realWeight != null && realWeight > 0)
-        ? getStrengthTier(liftType: exerciseName, ratio: relativeStrengthRatio)
-        : 'Chờ đo InBody';
+    final String strengthTier;
+    if (realWeight == null || realWeight <= 0) {
+      strengthTier = 'Chờ đo InBody';
+    } else if (isIsolationOrCore && assessment.optimalWorkingMaxKg > 0) {
+      final optimal1Rm = assessment.optimalWorkingMaxKg * 1.25;
+      final ratioToOpt = current1Rm / optimal1Rm;
+      if (ratioToOpt < 0.55) {
+        strengthTier = 'Nền tảng cơ bản';
+      } else if (ratioToOpt < 0.85) {
+        strengthTier = 'Trung cấp (Kiểm soát tốt)';
+      } else if (ratioToOpt <= 1.08) {
+        strengthTier = 'Vùng tối ưu (${assessment.role.labelVi})';
+      } else {
+        strengthTier = 'Vượt ngưỡng bài cô lập';
+      }
+    } else {
+      strengthTier = getStrengthTier(liftType: exerciseName, ratio: relativeStrengthRatio);
+    }
     final double neuromuscularEfficiency = (realSmm != null && realSmm > 0)
         ? current1Rm / realSmm
         : 0.0;
 
-    // Đánh giá trạng thái tốc độ tăng tiến (Pace Status) DỰA TRÊN DATA THẬT
+    // Đánh giá trạng thái tốc độ tăng tiến (Pace Status) & an toàn khớp theo thể trạng
+    final bool exceedsStructuralCeiling = assessment.structural1RmCeilingKg > 0 &&
+        current1Rm > assessment.structural1RmCeilingKg * 1.03;
+    final bool inPeakSafeZone = assessment.optimalWorkingMaxKg > 0 &&
+        current1Rm >= assessment.optimalWorkingMaxKg * 1.25;
+
     String paceStatus;
     Color paceColor;
 
-    if (sessionPoints.length == 1) {
+    if (exceedsStructuralCeiling) {
+      paceStatus = 'CẢNH BÁO VƯỢT NGƯỠNG AN TOÀN CƠ THỂ';
+      paceColor = const Color(0xFFFF5252);
+    } else if (sessionPoints.length == 1) {
       paceStatus = 'MỐC CƠ SỞ BAN ĐẦU (${current1Rm.toStringAsFixed(1)} KG)';
       paceColor = const Color(0xFF00E5FF); // Hyper Cyan
+    } else if (isIsolationOrCore) {
+      paceStatus = sessionGainPct >= 0
+          ? 'KIỂM SOÁT CƠ PHỤ ỔN ĐỊNH (${current1Rm.toStringAsFixed(1)} KG)'
+          : 'GIẢM NHẸ TẢI CƠ PHỤ (${sessionGainKg.toStringAsFixed(1)} kg)';
+      paceColor = const Color(0xFF00E5FF);
+    } else if (inPeakSafeZone && sessionGainPct >= -1.0) {
+      paceStatus = 'ĐẠT NGƯỠNG TỐI ƯU THEO THỂ TRỌNG (${current1Rm.toStringAsFixed(1)} KG)';
+      paceColor = const Color(0xFF10B981);
     } else if (sessionGainPct >= 4.0 || weeklyVelocityKg >= 3.0) {
       paceStatus = 'TĂNG TIẾN VƯỢT BẬC (+${weeklyVelocityKg.toStringAsFixed(1)} kg/tuần)';
       paceColor = const Color(0xFFCCFF00); // Neon Volt
@@ -443,14 +505,24 @@ class FitnessCalculators {
       inBodySummary = 'Học viên đạt tỷ lệ sức mạnh tương đối ${relativeStrengthRatio.toStringAsFixed(2)}x Thể trọng ($strengthTier).${realSmm != null && realSmm > 0 ? " Mỗi 1kg cơ bắp SMM hiện sinh ra ${neuromuscularEfficiency.toStringAsFixed(2)}kg lực 1RM." : ""}';
     }
 
-    // Lời khuyên Huấn luyện viên
+    // Lời khuyên Huấn luyện viên (có xét vai trò bài tập & trần an toàn cơ thể)
     String coachAdvice;
-    if (sessionPoints.length == 1) {
-      coachAdvice = 'Mốc 1RM cơ sở ban đầu đã được thiết lập ở mức ${current1Rm.toStringAsFixed(1)}kg. Tiếp tục hoàn thành buổi tập tiếp theo để bắt đầu theo dõi vận tốc tăng tải (Progressive Overload).';
+    if (exceedsStructuralCeiling) {
+      coachAdvice = 'Cảnh báo chấn thương: 1RM ước tính (${current1Rm.toStringAsFixed(1)}kg) đã vượt trần cấu trúc an toàn (${structuralCeiling1Rm.toStringAsFixed(1)}kg cho thể trạng ${assessment.body.profileSummaryVi}). Không tiếp tục ép tăng tạ (ego-lift), hãy giữ mức tạ làm việc ≤ ${assessment.injuryRiskCeilingKg.toStringAsFixed(1)}kg và ưu tiên chuẩn hóa kỹ thuật.';
+    } else if (isIsolationOrCore) {
+      coachAdvice = 'Bài cô lập/cơ phụ (${assessment.role.labelVi}): KHÔNG chạy đua 1RM hay ép tăng tạ tuyến tính. Ưu tiên mô hình Double Progression (${assessment.repRangeMin}–${assessment.repRangeMax} reps), Tempo 3-1-1-0 và bảo vệ gân/khớp.';
+    } else if (inPeakSafeZone) {
+      coachAdvice = 'Học viên đã đạt Vùng Sức mạnh Tối ưu an toàn theo thể trọng (trần set làm việc ≤ ${assessment.injuryRiskCeilingKg.toStringAsFixed(1)}kg). Duy trì chất lượng kỹ thuật, tăng mật độ Volume/Reps ở RPE @7.5–@8 thay vì cố phá đỉnh quá sức.';
+    } else if (sessionPoints.length == 1) {
+      coachAdvice = 'Mốc 1RM cơ sở ban đầu đã được thiết lập ở mức ${current1Rm.toStringAsFixed(1)}kg (trần tham chiếu ~${structuralCeiling1Rm.toStringAsFixed(0)}kg). Tiếp tục hoàn thành buổi tập tiếp theo để theo dõi Progressive Overload.';
     } else if (sessionGainKg > 0) {
-      coachAdvice = 'Tiếp tục tăng tải luỹ tiến (Progressive Overload): Tuần tiếp theo tăng +${attenuatedVelocity.toStringAsFixed(1)}kg cho các set chính. Duy trì RPE ở ngưỡng @8 - @8.5.';
+      final double safeNextStep = math.min(
+        attenuatedVelocity,
+        math.max(0.5, structuralCeiling1Rm - current1Rm),
+      );
+      coachAdvice = 'Tiếp tục tăng tải lũy tiến (Progressive Overload): Tuần tiếp theo tăng +${safeNextStep.toStringAsFixed(1)}kg cho các set chính trong ngưỡng trần an toàn (RPE @8 - @8.5).';
     } else {
-      coachAdvice = 'Mức 1RM đang có xu hướng đi ngang. Nếu tình trạng kéo dài quá 2 tuần, khuyến nghị áp dụng tuần Deload (giảm 40% Volume, giữ nguyên mức tạ) để phục hồi hệ thần kinh trung ương.';
+      coachAdvice = 'Mức 1RM đang có xu hướng đi ngang dưới ngưỡng tối ưu. Kiểm tra lại giấc ngủ, dinh dưỡng hoặc áp dụng tuần Deload (giảm 40% Volume, giữ nguyên mức tạ) nếu RPE cao kéo dài quá 2 tuần.';
     }
 
     return OneRmEvaluation(

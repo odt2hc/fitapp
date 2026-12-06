@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
+import '../core/utils/biomechanical_load_standards.dart';
 import '../core/utils/fitness_calculators.dart';
 import '../core/utils/training_intelligence_analyzer.dart';
 import 'inbody_analysis_widgets.dart';
@@ -381,11 +382,23 @@ class _ProgressiveOverloadCard extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
+              if (overload.overloadedRiskCount > 0)
+                _MiniStatusChip(
+                  icon: Icons.health_and_safety_rounded,
+                  label: '${overload.overloadedRiskCount} Vượt trần',
+                  color: AppColors.statusDanger,
+                ),
               _MiniStatusChip(
                 icon: Icons.arrow_upward_rounded,
                 label: '${overload.progressingCount} Tăng tiến',
                 color: AppColors.accentPrimary,
               ),
+              if (overload.optimalCeilingCount > 0)
+                _MiniStatusChip(
+                  icon: Icons.verified_rounded,
+                  label: '${overload.optimalCeilingCount} Ngưỡng tối ưu',
+                  color: AppColors.statusSuccess,
+                ),
               _MiniStatusChip(
                 icon: Icons.pause_circle_outline_rounded,
                 label: '${overload.plateauCount} Chững tải',
@@ -486,7 +499,42 @@ class _ExerciseOverloadRow extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.06),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      item.role.labelVi,
+                      style: const TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  if (item.safeCeilingKg > 0)
+                    Text(
+                      'Trần ${_fmtKgVal(item.safeCeilingKg)}kg',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: item.status == OverloadStatus.overloadedRisk
+                            ? AppColors.statusDanger
+                            : AppColors.textMuted,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 5),
               Row(
                 children: [
                   const Icon(
@@ -1240,9 +1288,12 @@ Color _overloadStatusColor(OverloadStatus status) {
   switch (status) {
     case OverloadStatus.progressing:
       return AppColors.accentPrimary;
+    case OverloadStatus.optimalCeiling:
+      return AppColors.statusSuccess;
     case OverloadStatus.plateau:
       return AppColors.statusWarning;
     case OverloadStatus.regressing:
+    case OverloadStatus.overloadedRisk:
       return AppColors.statusDanger;
     case OverloadStatus.maintaining:
     case OverloadStatus.baseline:

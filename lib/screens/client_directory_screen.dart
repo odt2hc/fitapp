@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../core/constants/app_colors.dart';
 import '../models/client.dart';
 import '../models/biometrics.dart';
+import '../models/shared_profile.dart';
 import '../models/workout_session.dart';
 import '../core/utils/fitness_calculators.dart';
 import '../core/utils/workout_session_helper.dart';
@@ -13,6 +14,7 @@ import 'biometrics_dashboard_screen.dart';
 import 'client_hub_screen.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
+import '../services/profile_share_service.dart';
 import '../core/utils/file_picker_helper.dart';
 import '../services/excel_export_import_service.dart';
 import '../widgets/excel_upload_progress_modal.dart';
@@ -23,6 +25,7 @@ import '../services/smart_reminder_service.dart';
 import '../widgets/smart_reminders_modal.dart';
 import '../services/sync_service.dart';
 import '../widgets/about_app_modal.dart';
+import '../widgets/share_profile_modal.dart';
 import '../widgets/weekly_client_calendar_card.dart';
 
 class ClientDirectoryScreen extends StatefulWidget {
@@ -39,6 +42,8 @@ class _ClientDirectoryScreenState extends State<ClientDirectoryScreen> {
   bool _isSyncing = false;
   bool _hasTriggeredInitialPrefetch = false;
   List<Client> _lastLoadedClients = [];
+  final ProfileShareService _shareService = ProfileShareService();
+  List<SavedSharedProfileRef> _savedSharedProfiles = [];
 
   Future<void> _handleRefresh(BuildContext context, String ptId) async {
     if (_isSyncing) return;
@@ -147,8 +152,82 @@ class _ClientDirectoryScreenState extends State<ClientDirectoryScreen> {
       final auth = Provider.of<AuthService>(context, listen: false);
       if (auth.activePtId.isNotEmpty) {
         firestore.prefetchAppStartupData(auth.activePtId);
+        _loadSavedSharedProfiles(auth.activePtId);
       }
     });
+  }
+
+  Future<void> _loadSavedSharedProfiles(String ptId) async {
+    final saved = await _shareService.loadSavedShares(ptId);
+    if (mounted) {
+      setState(() => _savedSharedProfiles = saved);
+    }
+  }
+
+  Future<void> _openEnterShareDialog(String ptId) async {
+    final added = await EnterShareCodeDialog.show(context, viewerId: ptId);
+    if (added == true && mounted) {
+      await _loadSavedSharedProfiles(ptId);
+    }
+  }
+
+  Future<void> _openSavedSharedProfile(
+    SavedSharedProfileRef ref,
+    String ptId,
+  ) async {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: AppColors.bgCard,
+        duration: const Duration(seconds: 1),
+        content: Text('Đang mở hồ sơ chia sẻ "${ref.clientName}" (Chỉ xem)...'),
+      ),
+    );
+    try {
+      final bundle = await _shareService.fetchSharedProfileByCode(ref.shareCode);
+      if (!mounted) return;
+      if (bundle == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: AppColors.bgCard,
+            content: Text(
+              'Mã chia sẻ này đã bị chủ sở hữu tạm khóa hoặc thu hồi.',
+              style: TextStyle(color: AppColors.statusWarning),
+            ),
+          ),
+        );
+        return;
+      }
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ClientHubScreen(
+            client: bundle.client,
+            readOnly: true,
+            sharedProfile: bundle,
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: AppColors.bgCard,
+            content: Text(
+              'Không thể tải hồ sơ được chia sẻ lúc này.',
+              style: TextStyle(color: AppColors.statusWarning),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  String _resolveOwnerDisplayName(AuthService auth) {
+    final dn = auth.currentUser?.displayName?.trim();
+    if (dn != null && dn.isNotEmpty) return dn;
+    final profileName = auth.currentPtProfile?.fullName.trim();
+    if (profileName != null && profileName.isNotEmpty) return profileName;
+    return auth.currentUser?.email ?? 'Huấn luyện viên PT';
   }
 
   @override
@@ -1384,6 +1463,11 @@ class _ClientDirectoryScreenState extends State<ClientDirectoryScreen> {
         title: const Text('DANH SÁCH HỌC VIÊN'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.link_rounded, color: AppColors.accentSecondary),
+            tooltip: 'Xem hồ sơ được chia sẻ (Nhập mã)',
+            onPressed: () => _openEnterShareDialog(ptId),
+          ),
+          IconButton(
             icon: const Icon(Icons.file_upload_outlined, color: AppColors.accentPrimary),
             tooltip: 'Nhập học viên & giáo án từ Excel (.xlsx)',
             onPressed: () => _handleImportNewClientFromExcel(context, ptId),
@@ -1397,7 +1481,9 @@ class _ClientDirectoryScreenState extends State<ClientDirectoryScreen> {
               side: const BorderSide(color: AppColors.borderCard),
             ),
             onSelected: (val) {
-              if (val == 'sync_data') {
+              if (val == 'enter_share') {
+                _openEnterShareDialog(ptId);
+              } else if (val == 'sync_data') {
                 _handleRefresh(context, ptId);
               } else if (val == 'prefetch_all') {
                 _manualPrefetchAll(context, _lastLoadedClients);
@@ -1419,6 +1505,23 @@ class _ClientDirectoryScreenState extends State<ClientDirectoryScreen> {
               }
             },
             itemBuilder: (ctx) => [
+              const PopupMenuItem(
+                value: 'enter_share',
+                child: Row(
+                  children: [
+                    Icon(Icons.visibility_rounded, color: AppColors.accentSecondary, size: 20),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Xem hồ sơ được chia sẻ (Nhập mã)',
+                        style: TextStyle(color: AppColors.accentSecondary, fontWeight: FontWeight.bold),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const PopupMenuDivider(height: 1),
               const PopupMenuItem(
                 value: 'sync_data',
                 child: Row(
@@ -1584,9 +1687,10 @@ class _ClientDirectoryScreenState extends State<ClientDirectoryScreen> {
             if (clients.isEmpty) {
               return ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
                 children: [
                   SizedBox(
-                    height: MediaQuery.of(context).size.height * 0.7,
+                    height: MediaQuery.of(context).size.height * 0.52,
                     child: Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -1606,23 +1710,36 @@ class _ClientDirectoryScreenState extends State<ClientDirectoryScreen> {
                             label: const Text('THÊM HỌC VIÊN ĐẦU TIÊN'),
                             onPressed: () => _showAddClientDialog(context, ptId),
                           ),
-                          const SizedBox(height: 28),
-                          InkWell(
-                            onTap: () => AboutAppModal.show(context),
-                            borderRadius: BorderRadius.circular(6),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              child: Text(
-                                'FITAPP ${AppVersion.formatted}',
-                                style: TextStyle(
-                                  color: AppColors.textMuted.withOpacity(0.4),
-                                  fontSize: 10.5,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.accentSecondary,
+                              side: BorderSide(color: AppColors.accentSecondary.withOpacity(0.5)),
                             ),
+                            icon: const Icon(Icons.visibility_rounded, size: 18),
+                            label: const Text('XEM HỒ SƠ BẰNG MÃ CHIA SẺ'),
+                            onPressed: () => _openEnterShareDialog(ptId),
                           ),
                         ],
+                      ),
+                    ),
+                  ),
+                  _buildSharedWithMeSection(ptId),
+                  const SizedBox(height: 20),
+                  Center(
+                    child: InkWell(
+                      onTap: () => AboutAppModal.show(context),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        child: Text(
+                          'FITAPP ${AppVersion.formatted}',
+                          style: TextStyle(
+                            color: AppColors.textMuted.withOpacity(0.4),
+                            fontSize: 10.5,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1635,7 +1752,7 @@ class _ClientDirectoryScreenState extends State<ClientDirectoryScreen> {
             return ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
-              itemCount: clients.length + 2,
+              itemCount: clients.length + 3,
               itemBuilder: (context, index) {
                 if (index == 0) {
                   return WeeklyClientCalendarCard(
@@ -1665,6 +1782,9 @@ class _ClientDirectoryScreenState extends State<ClientDirectoryScreen> {
                   );
                 }
                 if (index == clients.length + 1) {
+                  return _buildSharedWithMeSection(ptId);
+                }
+                if (index == clients.length + 2) {
                   return Padding(
                     padding: const EdgeInsets.only(top: 16, bottom: 24),
                     child: Center(
@@ -1954,7 +2074,14 @@ class _ClientDirectoryScreenState extends State<ClientDirectoryScreen> {
                             constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                             padding: EdgeInsets.zero,
                             onSelected: (val) {
-                              if (val == 'reminder') {
+                              if (val == 'share') {
+                                ShareProfileModal.show(
+                                  context,
+                                  client: c,
+                                  ownerPtId: ptId,
+                                  ownerName: _resolveOwnerDisplayName(auth),
+                                );
+                              } else if (val == 'reminder') {
                                 final firestore = Provider.of<FirestoreService>(context, listen: false);
                                 final sessions = firestore.getCachedClientSessions(c.id, 'program_strength_phase3');
                                 final reminder = SmartReminderService.generateSmartReminder(
@@ -1990,6 +2117,24 @@ class _ClientDirectoryScreenState extends State<ClientDirectoryScreen> {
                               }
                             },
                             itemBuilder: (ctx) => [
+                              const PopupMenuItem(
+                                value: 'share',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.share_rounded, color: AppColors.accentPrimary, size: 18),
+                                    SizedBox(width: 10),
+                                    Text(
+                                      'Chia sẻ hồ sơ (Chỉ xem)',
+                                      style: TextStyle(
+                                        color: AppColors.accentPrimary,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const PopupMenuDivider(height: 1),
                               const PopupMenuItem(
                                 value: 'reminder',
                                 child: Row(
@@ -2097,6 +2242,111 @@ class _ClientDirectoryScreenState extends State<ClientDirectoryScreen> {
         onPressed: () => _showAddClientDialog(context, ptId),
         child: const Icon(Icons.person_add, size: 24),
       ),
+    );
+  }
+
+  Widget _buildSharedWithMeSection(String ptId) {
+    if (_savedSharedProfiles.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const Icon(Icons.folder_shared_outlined, color: AppColors.accentSecondary, size: 18),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                'HỒ SƠ ĐƯỢC CHIA SẺ (CHỈ XEM)',
+                style: TextStyle(
+                  color: AppColors.accentSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.accentSecondary,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: const Icon(Icons.add_link, size: 16),
+              label: const Text('Thêm mã', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              onPressed: () => _openEnterShareDialog(ptId),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ..._savedSharedProfiles.map((ref) {
+          return Card(
+            color: AppColors.bgCard,
+            margin: const EdgeInsets.only(bottom: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: AppColors.accentSecondary.withOpacity(0.35)),
+            ),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              leading: CircleAvatar(
+                backgroundColor: AppColors.accentSecondary.withOpacity(0.15),
+                child: const Icon(Icons.lock_outline_rounded, color: AppColors.accentSecondary, size: 20),
+              ),
+              title: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      ref.clientName,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.accentSecondary.withOpacity(0.14),
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: AppColors.accentSecondary.withOpacity(0.45)),
+                    ),
+                    child: const Text(
+                      'CHỈ XEM',
+                      style: TextStyle(
+                        color: AppColors.accentSecondary,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              subtitle: Text(
+                'Chia sẻ bởi: ${ref.ownerName} • Mã: ${ref.shareCode}',
+                style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: IconButton(
+                tooltip: 'Gỡ khỏi danh sách đã lưu',
+                icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.textMuted),
+                onPressed: () async {
+                  await _shareService.removeSavedShare(ptId, ref.shareCode);
+                  if (mounted) _loadSavedSharedProfiles(ptId);
+                },
+              ),
+              onTap: () => _openSavedSharedProfile(ref, ptId),
+            ),
+          );
+        }),
+      ],
     );
   }
 

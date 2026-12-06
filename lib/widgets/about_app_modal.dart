@@ -387,6 +387,18 @@ class _AboutAppModalState extends State<AboutAppModal> with SingleTickerProvider
   Widget _buildWhatsNewTab() {
     const updates = [
       _UpdateItem(
+        tag: 'S&C AI',
+        tagColor: AppColors.accentPrimary,
+        title: 'Nắm bắt Mức Tạ & Chuẩn Trần An Toàn Theo Cơ Thể',
+        desc: 'Phân tách Progressive Overload cho bài đa khớp chủ lực (Squat, RDL, DL, Bench, Row) vs Double Progression bài cô lập; tính trần tạ an toàn từ Cân nặng, InBody (% Mỡ & SMM), Tuổi & Tiền sử chấn thương, cảnh báo vượt trần phòng chấn thương.',
+      ),
+      _UpdateItem(
+        tag: 'CHIA SẺ',
+        tagColor: AppColors.accentSecondary,
+        title: 'Chia sẻ Hồ sơ (Profile) Chế độ Chỉ Xem — Không thể chỉnh sửa',
+        desc: 'Tạo mã chia sẻ FIT-XXXXXX hoặc link Web (fitapp-pt.web.app/?share=...) để gửi đồng nghiệp/học viên xem giáo án, InBody, dinh dưỡng & tiến độ; bảo vệ 2 lớp UI + Firestore Rules và cho phép thu hồi link tức thì.',
+      ),
+      _UpdateItem(
         tag: 'GỢI Ý AI',
         tagColor: AppColors.accentPrimary,
         title: 'Gợi ý Bài Tiếp Theo, Combo Thân Trên/Dưới & Chuỗi Superset',

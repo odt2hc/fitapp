@@ -8,8 +8,10 @@ import 'firebase_options.dart';
 import 'core/constants/app_theme.dart';
 import 'services/auth_service.dart';
 import 'services/firestore_service.dart';
+import 'services/profile_share_service.dart';
 import 'screens/login_screen.dart';
 import 'screens/client_directory_screen.dart';
+import 'widgets/share_profile_modal.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -52,11 +54,35 @@ class FitApp extends StatelessWidget {
   }
 }
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
   @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  String? _pendingShareCode;
+
+  @override
+  void initState() {
+    super.initState();
+    _pendingShareCode = ProfileShareService.extractShareCode(
+      Uri.base.queryParameters['share'] ?? '',
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (_pendingShareCode != null) {
+      return SharedProfileLoaderScreen(
+        shareCode: _pendingShareCode!,
+        onExitToApp: () {
+          setState(() => _pendingShareCode = null);
+        },
+      );
+    }
+
     final authService = Provider.of<AuthService>(context);
 
     if (authService.isAuthenticated) {

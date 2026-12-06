@@ -16,11 +16,17 @@ import '../widgets/training_intelligence_widgets.dart';
 class ProgressAnalyticsScreen extends StatefulWidget {
   final Client client;
   final String programId;
+  final bool readOnly;
+  final List<WorkoutSession>? overrideSessions;
+  final List<Biometrics>? overrideBiometrics;
 
   const ProgressAnalyticsScreen({
     super.key,
     required this.client,
     this.programId = 'program_strength_phase3',
+    this.readOnly = false,
+    this.overrideSessions,
+    this.overrideBiometrics,
   });
 
   @override
@@ -87,9 +93,29 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
       _selectedVolumeSessionId = null;
       _currentClientId = widget.client.id;
       _currentProgramId = widget.programId;
+      _initStreams();
+    } else if (oldWidget.overrideSessions != widget.overrideSessions ||
+        oldWidget.overrideBiometrics != widget.overrideBiometrics ||
+        oldWidget.readOnly != widget.readOnly) {
+      _lastSessions = null;
+      _lastBioList = null;
+      _initStreams();
+    }
+  }
+
+  void _initStreams() {
+    if (widget.overrideSessions != null) {
+      _sessionsStream = Stream.value(widget.overrideSessions!);
+    } else {
       final firestore = Provider.of<FirestoreService>(context, listen: false);
       _sessionsStream =
           firestore.getAllClientSessionsStream(widget.client.id, widget.programId);
+    }
+
+    if (widget.overrideBiometrics != null) {
+      _biometricsStream = Stream.value(widget.overrideBiometrics!);
+    } else {
+      final firestore = Provider.of<FirestoreService>(context, listen: false);
       _biometricsStream = firestore.getBiometricsStream(widget.client.id);
     }
   }
@@ -97,15 +123,12 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final firestore = Provider.of<FirestoreService>(context, listen: false);
     if (_sessionsStream == null ||
         _currentClientId != widget.client.id ||
         _currentProgramId != widget.programId) {
       _currentClientId = widget.client.id;
       _currentProgramId = widget.programId;
-      _sessionsStream =
-          firestore.getAllClientSessionsStream(widget.client.id, widget.programId);
-      _biometricsStream = firestore.getBiometricsStream(widget.client.id);
+      _initStreams();
     }
   }
 
@@ -172,6 +195,7 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
         sessions: sessions,
         latestBiometrics: latestBio,
         previousBiometrics: prevBio,
+        client: widget.client,
         clientWeight: clientWeight,
       );
       _cachedExerciseTopSet = _computeExerciseTopSetSummary(sessions, activeExercise);
@@ -186,6 +210,7 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
     }
 
     if (sessionsChanged ||
+        bioChanged ||
         _cachedOverallBodyReport == null ||
         _cachedIntelligenceReport == null) {
       final overallBodyReport = _selectedBodyWeek == null
@@ -198,6 +223,8 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
       _cachedIntelligenceReport = TrainingIntelligenceAnalyzer.evaluate(
         sessions: sessions,
         bodyReport: overallBodyReport,
+        client: widget.client,
+        latestBiometrics: latestBio,
       );
     }
 
@@ -330,7 +357,9 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
               final biometricsList = bioSnap.data ?? [];
               final latestBio = biometricsList.isNotEmpty ? biometricsList.first : null;
               final prevBio = biometricsList.length > 1 ? biometricsList[1] : null;
-              final clientWeight = latestBio?.weight ?? 0.0;
+              final clientWeight = (latestBio?.weight != null && latestBio!.weight > 0)
+                  ? latestBio.weight
+                  : (widget.client.weight ?? 0.0);
 
               _updateAnalyticsCacheIfNeeded(
                 sessions: sessions,

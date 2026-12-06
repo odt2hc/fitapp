@@ -1,7 +1,7 @@
 name: fitapp
 description: "Hệ thống quản lý tập luyện và hồ sơ học viên cho PT (Fitness Trainer)"
 publish_to: 'none'
-version: 1.7.3+24
+version: 1.7.4+25
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

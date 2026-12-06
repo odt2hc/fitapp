@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/constants/app_colors.dart';
+import '../core/utils/exercise_weight_advisor.dart';
 import '../core/utils/workout_recommendation_engine.dart';
 import '../core/utils/workout_session_helper.dart';
 import '../models/client.dart';
@@ -434,11 +435,40 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
     _autoSaveSession();
   }
 
+  void _applySuggestedWeight(int exIdx, double targetWeightKg) {
+    if (_isReadOnly) return;
+    final ex = _session.exercises[exIdx];
+    final hasUncompleted = ex.sets.any((s) => !s.isCompleted);
+    setState(() {
+      for (int i = 0; i < ex.sets.length; i++) {
+        if (!hasUncompleted || !ex.sets[i].isCompleted) {
+          ex.sets[i] = ex.sets[i].copyWith(weightKg: targetWeightKg);
+        }
+      }
+      _session.recalculateVolume();
+    });
+    _autoSaveSession();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: AppColors.bgCard,
+        duration: const Duration(seconds: 2),
+        content: Text(
+          'Đã áp dụng mức tạ ${ExerciseWeightProfile.formatKg(targetWeightKg)} cho ${ex.exerciseName}',
+          style: const TextStyle(color: AppColors.accentPrimary, fontWeight: FontWeight.bold),
+        ),
+      ),
+    );
+  }
+
   void _swapExercise(int exIdx) {
     if (_isReadOnly) return;
     final currentEx = _session.exercises[exIdx];
-    final recentSessions = Provider.of<FirestoreService>(context, listen: false)
+    final firestore = Provider.of<FirestoreService>(context, listen: false);
+    final recentSessions = firestore
         .getActiveProgramCachedSessions(widget.client.id, widget.programId);
+    final allHistory = firestore
+        .getCachedClientSessions(widget.client.id, widget.programId);
+    final latestBio = firestore.getLatestBiometrics(widget.client.id);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -447,8 +477,29 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
         currentSessionExercises: _session.exercises,
         currentSession: _session,
         recentProgramSessions: recentSessions,
+        client: widget.client,
+        latestBiometrics: latestBio,
         isSwapMode: true,
         onExerciseSelected: (Exercise newEx) {
+          final weightProfile = ExerciseWeightAdvisor.suggestForExercise(
+            exerciseName: newEx.name,
+            primaryMuscle: newEx.primaryMuscle,
+            equipment: newEx.equipment,
+            category: newEx.category,
+            historySessions: allHistory,
+            client: widget.client,
+            latestBiometrics: latestBio,
+            excludeSessionId: _session.id,
+          );
+          final updatedSets = currentEx.sets.map((s) {
+            if (s.isCompleted) return s;
+            return s.copyWith(
+              weightKg: weightProfile.suggestedWeightKg,
+              reps: weightProfile.suggestedReps,
+              previousWeight: weightProfile.lastWeightKg,
+              previousReps: weightProfile.lastReps,
+            );
+          }).toList();
           setState(() {
             _session.exercises[exIdx] = WorkoutExercise(
               exerciseId: newEx.id,
@@ -456,7 +507,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
               primaryMuscle: newEx.primaryMuscle,
               supersetGroup: currentEx.supersetGroup,
               orderIndex: currentEx.orderIndex,
-              sets: currentEx.sets, // Bảo lưu các set và mức tạ cũ Ghost text
+              sets: updatedSets,
             );
             _session.recalculateVolume();
           });
@@ -466,7 +517,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
               backgroundColor: AppColors.bgCard,
               duration: const Duration(seconds: 2),
               content: Text(
-                'Đã đổi sang: ${newEx.name} (giữ nguyên cấu trúc sets)',
+                'Đã đổi sang: ${newEx.name} (gợi ý ${ExerciseWeightProfile.formatKg(weightProfile.suggestedWeightKg)} × ${weightProfile.suggestedReps})',
                 style: const TextStyle(color: AppColors.accentPrimary, fontWeight: FontWeight.bold),
               ),
             ),
@@ -478,6 +529,10 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
 
   void _addComboExercises(List<Exercise> selectedList, {String? supersetGroup}) {
     if (_isReadOnly || selectedList.isEmpty) return;
+    final firestore = Provider.of<FirestoreService>(context, listen: false);
+    final allHistory =
+        firestore.getCachedClientSessions(widget.client.id, widget.programId);
+    final latestBio = firestore.getLatestBiometrics(widget.client.id);
     final existingIds = _session.exercises.map((e) => e.exerciseId).where((id) => id.isNotEmpty).toSet();
     final existingKeys = _session.exercises
         .map((e) => WorkoutRecommendationEngine.canonicalKey(e.exerciseName))
@@ -493,6 +548,16 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
         existingIds.add(ex.id);
         existingKeys.add(key);
         addedCount++;
+        final profile = ExerciseWeightAdvisor.suggestForExercise(
+          exerciseName: ex.name,
+          primaryMuscle: ex.primaryMuscle,
+          equipment: ex.equipment,
+          category: ex.category,
+          historySessions: allHistory,
+          client: widget.client,
+          latestBiometrics: latestBio,
+          excludeSessionId: _session.id,
+        );
         _session.exercises.add(
           WorkoutExercise(
             exerciseId: ex.id,
@@ -500,15 +565,10 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
             primaryMuscle: ex.primaryMuscle,
             supersetGroup: supersetGroup,
             orderIndex: _session.exercises.length + 1,
-            sets: [
-              WorkoutSet(
-                setNumber: 1,
-                weightKg: 20.0,
-                reps: 10,
-                rpe: '@8',
-                isCompleted: false,
-              ),
-            ],
+            sets: ExerciseWeightAdvisor.buildInitialSets(
+              profile: profile,
+              setCountOverride: 1,
+            ),
           ),
         );
       }
@@ -522,8 +582,8 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
           duration: const Duration(seconds: 2),
           content: Text(
             supersetGroup != null
-                ? 'Đã thêm chuỗi Superset ($addedCount bài) [$supersetGroup] vào buổi tập!'
-                : 'Đã thêm Combo $addedCount bài tập vào buổi!',
+                ? 'Đã thêm chuỗi Superset ($addedCount bài) [$supersetGroup] với mức tạ gợi ý!'
+                : 'Đã thêm Combo $addedCount bài tập với mức tạ gợi ý!',
             style: const TextStyle(color: AppColors.accentPrimary, fontWeight: FontWeight.bold),
           ),
         ),
@@ -536,8 +596,12 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
     ComboCategory initialComboFilter = ComboCategory.all,
   }) {
     if (_isReadOnly) return;
-    final recentSessions = Provider.of<FirestoreService>(context, listen: false)
+    final firestore = Provider.of<FirestoreService>(context, listen: false);
+    final recentSessions = firestore
         .getActiveProgramCachedSessions(widget.client.id, widget.programId);
+    final allHistory = firestore
+        .getCachedClientSessions(widget.client.id, widget.programId);
+    final latestBio = firestore.getLatestBiometrics(widget.client.id);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -546,10 +610,22 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
         currentSessionExercises: _session.exercises,
         currentSession: _session,
         recentProgramSessions: recentSessions,
+        client: widget.client,
+        latestBiometrics: latestBio,
         initialTabIndex: initialTabIndex,
         initialComboFilter: initialComboFilter,
         onComboSelected: _addComboExercises,
         onExerciseSelected: (Exercise selectedEx) {
+          final profile = ExerciseWeightAdvisor.suggestForExercise(
+            exerciseName: selectedEx.name,
+            primaryMuscle: selectedEx.primaryMuscle,
+            equipment: selectedEx.equipment,
+            category: selectedEx.category,
+            historySessions: allHistory,
+            client: widget.client,
+            latestBiometrics: latestBio,
+            excludeSessionId: _session.id,
+          );
           setState(() {
             _session.exercises.add(
               WorkoutExercise(
@@ -557,15 +633,10 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                 exerciseName: selectedEx.name,
                 primaryMuscle: selectedEx.primaryMuscle,
                 orderIndex: _session.exercises.length + 1,
-                sets: [
-                  WorkoutSet(
-                    setNumber: 1,
-                    weightKg: 20.0,
-                    reps: 10,
-                    rpe: '@8',
-                    isCompleted: false,
-                  ),
-                ],
+                sets: ExerciseWeightAdvisor.buildInitialSets(
+                  profile: profile,
+                  setCountOverride: 1,
+                ),
               ),
             );
             _session.recalculateVolume();
@@ -1033,9 +1104,30 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                       }
 
                       final ex = _session.exercises[exIdx];
+                      ExerciseWeightProfile? weightProfile;
+                      if (!_isReadOnly) {
+                        final firestore =
+                            Provider.of<FirestoreService>(context, listen: false);
+                        final allHistory = firestore.getCachedClientSessions(
+                            widget.client.id, widget.programId);
+                        final latestBio =
+                            firestore.getLatestBiometrics(widget.client.id);
+                        weightProfile = ExerciseWeightAdvisor.suggestForExercise(
+                          exerciseName: ex.exerciseName,
+                          primaryMuscle: ex.primaryMuscle,
+                          historySessions: allHistory,
+                          client: widget.client,
+                          latestBiometrics: latestBio,
+                          excludeSessionId: _session.id,
+                        );
+                      }
                       return ExerciseCardWidget(
                         exercise: ex,
                         readOnly: _isReadOnly,
+                        weightProfile: weightProfile,
+                        onApplySuggestedWeight: _isReadOnly
+                            ? null
+                            : (kg) => _applySuggestedWeight(exIdx, kg),
                         onAddSet: () => _addSet(exIdx),
                         onRemoveSet: (setIdx) => _removeSet(exIdx, setIdx),
                         onToggleComplete: (setIdx, done) => _toggleSetComplete(exIdx, setIdx, done),

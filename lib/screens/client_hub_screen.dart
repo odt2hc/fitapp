@@ -4,9 +4,12 @@ import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
 import '../core/utils/workout_session_helper.dart';
 import '../models/client.dart';
+import '../models/shared_profile.dart';
 import '../models/workout_session.dart';
+import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../widgets/active_workout_spotlight_card.dart';
+import '../widgets/share_profile_modal.dart';
 import 'weekly_routine_screen.dart';
 import 'biometrics_dashboard_screen.dart';
 import 'meal_plan_screen.dart';
@@ -17,12 +20,18 @@ class ClientHubScreen extends StatefulWidget {
   final Client client;
   final int initialTabIndex;
   final int? initialWeek;
+  final bool readOnly;
+  final SharedProfileBundle? sharedProfile;
+  final VoidCallback? onExitReadOnlyView;
 
   const ClientHubScreen({
     super.key,
     required this.client,
     this.initialTabIndex = 0,
     this.initialWeek,
+    this.readOnly = false,
+    this.sharedProfile,
+    this.onExitReadOnlyView,
   });
 
   @override
@@ -42,22 +51,26 @@ class _ClientHubScreenState extends State<ClientHubScreen> {
     _currentIndex = widget.initialTabIndex;
     _loadedTabs = {widget.initialTabIndex};
 
-    final firestore = Provider.of<FirestoreService>(context, listen: false);
-    _sessionsSub = firestore.sessionsChangeStream.listen((_) {
-      if (mounted) setState(() {});
-    });
-
-    // Tự động Prefetch ngầm toàn bộ dữ liệu & pre-warm các tab để chuyển tab tức thì 0ms
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      firestore.prefetchClientData(widget.client.id).then((_) {
-        if (mounted) {
-          setState(() {
-            _loadedTabs.addAll([0, 1, 2, 3]);
-          });
-        }
+    if (!widget.readOnly) {
+      final firestore = Provider.of<FirestoreService>(context, listen: false);
+      _sessionsSub = firestore.sessionsChangeStream.listen((_) {
+        if (mounted) setState(() {});
       });
-    });
+
+      // Tự động Prefetch ngầm toàn bộ dữ liệu & pre-warm các tab để chuyển tab tức thì 0ms
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        firestore.prefetchClientData(widget.client.id).then((_) {
+          if (mounted) {
+            setState(() {
+              _loadedTabs.addAll([0, 1, 2, 3]);
+            });
+          }
+        });
+      });
+    } else {
+      _loadedTabs.addAll([0, 1, 2, 3]);
+    }
   }
 
   @override
@@ -69,6 +82,10 @@ class _ClientHubScreenState extends State<ClientHubScreen> {
   @override
   void didUpdateWidget(ClientHubScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.readOnly) {
+      _loadedTabs.addAll([0, 1, 2, 3]);
+      return;
+    }
     final firestore = Provider.of<FirestoreService>(context, listen: false);
     if (oldWidget.client.ptId != widget.client.ptId) {
       _ptId = widget.client.ptId;
@@ -92,7 +109,7 @@ class _ClientHubScreenState extends State<ClientHubScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_clientsStream == null || _ptId != widget.client.ptId) {
+    if (!widget.readOnly && (_clientsStream == null || _ptId != widget.client.ptId)) {
       _ptId = widget.client.ptId;
       final firestore = Provider.of<FirestoreService>(context, listen: false);
       _clientsStream = firestore.getClientsStream(_ptId!);
@@ -100,25 +117,127 @@ class _ClientHubScreenState extends State<ClientHubScreen> {
   }
 
   Widget _buildTab(int index, Client client) {
+    final shared = widget.sharedProfile;
     switch (index) {
       case 0:
         return WeeklyRoutineScreen(
           client: client,
           initialWeek: widget.initialWeek,
+          readOnly: widget.readOnly,
+          overrideSessions: shared?.sessions,
+          onShareProfile: widget.readOnly
+              ? null
+              : () {
+                  final auth = Provider.of<AuthService>(context, listen: false);
+                  final ownerName = auth.currentUser?.displayName?.isNotEmpty == true
+                      ? auth.currentUser!.displayName!
+                      : (auth.currentPtProfile?.fullName ?? 'Huấn luyện viên PT');
+                  ShareProfileModal.show(
+                    context,
+                    client: client,
+                    ownerPtId: auth.activePtId,
+                    ownerName: ownerName,
+                  );
+                },
         );
       case 1:
-        return BiometricsDashboardScreen(client: client);
+        return BiometricsDashboardScreen(
+          client: client,
+          readOnly: widget.readOnly,
+          overrideBiometrics: shared?.biometrics,
+          overrideSessions: shared?.sessions,
+        );
       case 2:
-        return MealPlanScreen(client: client);
+        return MealPlanScreen(
+          client: client,
+          readOnly: widget.readOnly,
+          overrideMealPlan: shared?.mealPlan,
+          overrideLatestBiometrics: (shared != null && shared.biometrics.isNotEmpty)
+              ? shared.biometrics.first
+              : null,
+        );
       case 3:
-        return ProgressAnalyticsScreen(client: client);
+        return ProgressAnalyticsScreen(
+          client: client,
+          readOnly: widget.readOnly,
+          overrideSessions: shared?.sessions,
+          overrideBiometrics: shared?.biometrics,
+        );
       default:
         return const SizedBox.shrink();
     }
   }
 
+  Widget _buildReadOnlyBanner(BuildContext context) {
+    final ownerName = widget.sharedProfile?.ownerName ?? 'PT FitApp';
+    return Container(
+      width: double.infinity,
+      color: const Color(0xFF0E2233),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      child: SafeArea(
+        bottom: false,
+        child: Row(
+          children: [
+            const Icon(Icons.lock_outline_rounded, color: AppColors.accentSecondary, size: 15),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                'CHẾ ĐỘ CHỈ XEM • Chia sẻ bởi $ownerName • Không thể chỉnh sửa',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.accentSecondary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            if (widget.onExitReadOnlyView != null) ...[
+              const SizedBox(width: 6),
+              TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.black,
+                  backgroundColor: AppColors.accentPrimary,
+                  minimumSize: const Size(0, 26),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: widget.onExitReadOnlyView,
+                child: const Text(
+                  'Mở FitApp',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.readOnly) {
+      return Scaffold(
+        body: Column(
+          children: [
+            _buildReadOnlyBanner(context),
+            Expanded(
+              child: IndexedStack(
+                index: _currentIndex,
+                children: List.generate(4, (i) {
+                  return _loadedTabs.contains(i)
+                      ? _buildTab(i, widget.client)
+                      : const SizedBox.shrink();
+                }),
+              ),
+            ),
+          ],
+        ),
+        bottomNavigationBar: _buildBottomNavBar(),
+      );
+    }
+
     final firestore = Provider.of<FirestoreService>(context);
     final activeSession = firestore.getActiveSession(widget.client.id);
 
@@ -145,7 +264,16 @@ class _ClientHubScreenState extends State<ClientHubScreen> {
             children: [
               if (activeSession != null && _currentIndex != 0)
                 _buildActiveFloatingStrip(context, currentClient, activeSession),
-              Container(
+              _buildBottomNavBar(),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildBottomNavBar() {
+    return Container(
                 decoration: BoxDecoration(
                   color: const Color(0xFF14171F),
                   border: Border(
@@ -193,12 +321,7 @@ class _ClientHubScreenState extends State<ClientHubScreen> {
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
+              );
   }
 
   Widget _buildModernNavItem({

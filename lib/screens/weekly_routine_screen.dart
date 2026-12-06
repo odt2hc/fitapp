@@ -11,6 +11,7 @@ import '../models/workout_exercise.dart';
 import '../models/workout_set.dart';
 import '../models/exercise.dart';
 import '../models/program_template.dart';
+import '../core/utils/exercise_weight_advisor.dart';
 import '../core/utils/fitness_calculators.dart';
 import '../core/utils/workout_recommendation_engine.dart';
 import '../core/utils/workout_session_helper.dart';
@@ -31,12 +32,18 @@ class WeeklyRoutineScreen extends StatefulWidget {
   final Client client;
   final String programId;
   final int? initialWeek;
+  final bool readOnly;
+  final List<WorkoutSession>? overrideSessions;
+  final VoidCallback? onShareProfile;
 
   const WeeklyRoutineScreen({
     super.key,
     required this.client,
     this.programId = 'program_strength_phase3',
     this.initialWeek,
+    this.readOnly = false,
+    this.overrideSessions,
+    this.onShareProfile,
   });
 
   @override
@@ -72,7 +79,9 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
   void didUpdateWidget(WeeklyRoutineScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.client.id != widget.client.id ||
-        oldWidget.programId != widget.programId) {
+        oldWidget.programId != widget.programId ||
+        oldWidget.overrideSessions != widget.overrideSessions ||
+        oldWidget.readOnly != widget.readOnly) {
       _currentClient = widget.client;
       _hasAutoSelectedInitialWeek = false;
       _hasAutoHealedPastSessions = false;
@@ -80,8 +89,10 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
       _selectedWeek = widget.initialWeek ?? 1;
       _currentClientId = widget.client.id;
       _currentProgramId = widget.programId;
-      _sessionsStream = Provider.of<FirestoreService>(context, listen: false)
-          .getSessionsStream(widget.client.id, widget.programId);
+      _sessionsStream = widget.overrideSessions != null
+          ? Stream.value(widget.overrideSessions!)
+          : Provider.of<FirestoreService>(context, listen: false)
+              .getSessionsStream(widget.client.id, widget.programId);
     } else if (oldWidget.client != widget.client) {
       _currentClient = widget.client;
     }
@@ -90,13 +101,15 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final firestore = Provider.of<FirestoreService>(context, listen: false);
     if (_sessionsStream == null ||
         _currentClientId != widget.client.id ||
         _currentProgramId != widget.programId) {
       _currentClientId = widget.client.id;
       _currentProgramId = widget.programId;
-      _sessionsStream = firestore.getSessionsStream(widget.client.id, widget.programId);
+      _sessionsStream = widget.overrideSessions != null
+          ? Stream.value(widget.overrideSessions!)
+          : Provider.of<FirestoreService>(context, listen: false)
+              .getSessionsStream(widget.client.id, widget.programId);
     }
   }
 
@@ -200,16 +213,17 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
           ],
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 2),
-            child: SyncStatusBadge(
-              compact: true,
-              onManualSync: () {
-                final firestore = Provider.of<FirestoreService>(context, listen: false);
-                firestore.refreshProgramSessions(widget.client.id, widget.programId);
-              },
+          if (!widget.readOnly)
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: SyncStatusBadge(
+                compact: true,
+                onManualSync: () {
+                  final firestore = Provider.of<FirestoreService>(context, listen: false);
+                  firestore.refreshProgramSessions(widget.client.id, widget.programId);
+                },
+              ),
             ),
-          ),
           IconButton(
             icon: const Icon(Icons.menu_book_rounded, color: AppColors.accentSecondary),
             tooltip: 'Thư viện bài tập tham khảo',
@@ -231,22 +245,24 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
               side: const BorderSide(color: AppColors.borderCard),
             ),
             onSelected: (val) {
-              if (val == 'exercise_library') {
+              if (val == 'share_profile') {
+                widget.onShareProfile?.call();
+              } else if (val == 'exercise_library') {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
                     builder: (_) => ExerciseLibraryScreen(filterClient: _currentClient),
                   ),
                 );
-              } else if (val == 'edit_client') {
+              } else if (val == 'edit_client' && !widget.readOnly) {
                 _showEditClientDialog(context);
               } else if (val == 'export_excel') {
                 _handleExportExcel(context);
-              } else if (val == 'import_excel') {
+              } else if (val == 'import_excel' && !widget.readOnly) {
                 _handleImportExcel(context);
-              } else if (val == 'sample_template') {
+              } else if (val == 'sample_template' && !widget.readOnly) {
                 _handleDownloadSampleTemplate(context);
-              } else if (val == 'sync_sessions') {
+              } else if (val == 'sync_sessions' && !widget.readOnly) {
                 final firestore = Provider.of<FirestoreService>(context, listen: false);
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
@@ -270,37 +286,62 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => ProgressAnalyticsScreen(client: _currentClient),
+                    builder: (_) => ProgressAnalyticsScreen(
+                      client: _currentClient,
+                      readOnly: widget.readOnly,
+                      overrideSessions: widget.overrideSessions,
+                    ),
                   ),
                 );
-              } else if (val == 'template') {
+              } else if (val == 'template' && !widget.readOnly) {
                 _showTemplatePicker(context);
-              } else if (val == 'reset_empty') {
+              } else if (val == 'reset_empty' && !widget.readOnly) {
                 setState(() => _forceEmptyState = !_forceEmptyState);
               } else if (val == 'about_app') {
                 AboutAppModal.show(context);
-              } else if (val == 'delete_client') {
+              } else if (val == 'delete_client' && !widget.readOnly) {
                 _confirmDeleteCurrentClient(context);
               }
             },
             itemBuilder: (ctx) => [
-              const PopupMenuItem(
-                value: 'sync_sessions',
-                child: Row(
-                  children: [
-                    Icon(Icons.sync_rounded, color: AppColors.accentPrimary, size: 20),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Làm mới & Đồng bộ giáo án',
-                        style: TextStyle(color: AppColors.textPrimary),
-                        overflow: TextOverflow.ellipsis,
+              if (!widget.readOnly && widget.onShareProfile != null) ...[
+                const PopupMenuItem(
+                  value: 'share_profile',
+                  child: Row(
+                    children: [
+                      Icon(Icons.share_rounded, color: AppColors.accentPrimary, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Chia sẻ hồ sơ (Chỉ xem)',
+                          style: TextStyle(color: AppColors.accentPrimary, fontWeight: FontWeight.bold),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const PopupMenuDivider(),
+                const PopupMenuDivider(),
+              ],
+              if (!widget.readOnly) ...[
+                const PopupMenuItem(
+                  value: 'sync_sessions',
+                  child: Row(
+                    children: [
+                      Icon(Icons.sync_rounded, color: AppColors.accentPrimary, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Làm mới & Đồng bộ giáo án',
+                          style: TextStyle(color: AppColors.textPrimary),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const PopupMenuDivider(),
+              ],
               const PopupMenuItem(
                 value: 'exercise_library',
                 child: Row(
@@ -317,72 +358,74 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                   ],
                 ),
               ),
-              const PopupMenuDivider(),
-              const PopupMenuItem(
-                value: 'edit_client',
-                child: Row(
-                  children: [
-                    Icon(Icons.edit_note, color: AppColors.accentPrimary, size: 20),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Chỉnh sửa thông tin học viên',
-                        style: TextStyle(color: AppColors.textPrimary),
-                        overflow: TextOverflow.ellipsis,
+              if (!widget.readOnly) ...[
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: 'edit_client',
+                  child: Row(
+                    children: [
+                      Icon(Icons.edit_note, color: AppColors.accentPrimary, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Chỉnh sửa thông tin học viên',
+                          style: TextStyle(color: AppColors.textPrimary),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const PopupMenuDivider(),
-              const PopupMenuItem(
-                value: 'export_excel',
-                child: Row(
-                  children: [
-                    Icon(Icons.file_download_outlined, color: Color(0xFF10B981), size: 20),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Xuất giáo án Excel (.xlsx)',
-                        style: TextStyle(color: AppColors.textPrimary),
-                        overflow: TextOverflow.ellipsis,
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: 'export_excel',
+                  child: Row(
+                    children: [
+                      Icon(Icons.file_download_outlined, color: Color(0xFF10B981), size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Xuất giáo án Excel (.xlsx)',
+                          style: TextStyle(color: AppColors.textPrimary),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const PopupMenuItem(
-                value: 'import_excel',
-                child: Row(
-                  children: [
-                    Icon(Icons.file_upload_outlined, color: AppColors.accentPrimary, size: 20),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Nhập giáo án từ Excel',
-                        style: TextStyle(color: AppColors.textPrimary),
-                        overflow: TextOverflow.ellipsis,
+                const PopupMenuItem(
+                  value: 'import_excel',
+                  child: Row(
+                    children: [
+                      Icon(Icons.file_upload_outlined, color: AppColors.accentPrimary, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Nhập giáo án từ Excel',
+                          style: TextStyle(color: AppColors.textPrimary),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const PopupMenuItem(
-                value: 'sample_template',
-                child: Row(
-                  children: [
-                    Icon(Icons.download_for_offline_outlined, color: AppColors.accentSecondary, size: 20),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Tải template mẫu (.xlsx)',
-                        style: TextStyle(color: AppColors.textPrimary),
-                        overflow: TextOverflow.ellipsis,
+                const PopupMenuItem(
+                  value: 'sample_template',
+                  child: Row(
+                    children: [
+                      Icon(Icons.download_for_offline_outlined, color: AppColors.accentSecondary, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Tải template mẫu (.xlsx)',
+                          style: TextStyle(color: AppColors.textPrimary),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
               const PopupMenuDivider(),
               const PopupMenuItem(
                 value: 'progress_1rm',
@@ -400,38 +443,40 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                   ],
                 ),
               ),
-              const PopupMenuItem(
-                value: 'template',
-                child: Row(
-                  children: [
-                    Icon(Icons.assignment_outlined, color: AppColors.accentPrimary, size: 20),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Chọn giáo án mẫu',
-                        style: TextStyle(color: AppColors.textPrimary),
-                        overflow: TextOverflow.ellipsis,
+              if (!widget.readOnly) ...[
+                const PopupMenuItem(
+                  value: 'template',
+                  child: Row(
+                    children: [
+                      Icon(Icons.assignment_outlined, color: AppColors.accentPrimary, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Chọn giáo án mẫu',
+                          style: TextStyle(color: AppColors.textPrimary),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              PopupMenuItem(
-                value: 'reset_empty',
-                child: Row(
-                  children: [
-                    const Icon(Icons.refresh, color: AppColors.accentSecondary, size: 20),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _forceEmptyState ? 'Tải lại giáo án' : 'Xem Empty State (Mới)',
-                        style: const TextStyle(color: AppColors.textPrimary),
-                        overflow: TextOverflow.ellipsis,
+                PopupMenuItem(
+                  value: 'reset_empty',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.refresh, color: AppColors.accentSecondary, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _forceEmptyState ? 'Tải lại giáo án' : 'Xem Empty State (Mới)',
+                          style: const TextStyle(color: AppColors.textPrimary),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
               const PopupMenuDivider(),
               const PopupMenuItem(
                 value: 'about_app',
@@ -449,26 +494,28 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                   ],
                 ),
               ),
-              const PopupMenuDivider(),
-              const PopupMenuItem(
-                value: 'delete_client',
-                child: Row(
-                  children: [
-                    Icon(Icons.delete_outline, color: AppColors.statusWarning, size: 20),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Xoá học viên này',
-                        style: TextStyle(
-                          color: AppColors.statusWarning,
-                          fontWeight: FontWeight.w600,
+              if (!widget.readOnly) ...[
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: 'delete_client',
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_outline, color: AppColors.statusWarning, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Xoá học viên này',
+                          style: TextStyle(
+                            color: AppColors.statusWarning,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ],
@@ -532,7 +579,7 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
           }
 
           // Tự động kiểm tra & đồng bộ các buổi tập quá khứ có bài tập sang completed trên Firestore nếu trước đó ở trạng thái pending
-          if (!_hasAutoHealedPastSessions && allSessions.isNotEmpty) {
+          if (!widget.readOnly && !_hasAutoHealedPastSessions && allSessions.isNotEmpty) {
             final pastPendingSessions = allSessions.where((s) {
               final sched = _getScheduledDate(s.weekNumber, s.dayOfWeek);
               final isPast = WorkoutSessionHelper.isStrictlyBeforeToday(s.startTime ?? sched);
@@ -585,15 +632,17 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
             return s.status == SessionStatus.completed || (isPast && s.exercises.isNotEmpty);
           }).length;
 
-          final bool isSelectedWeekPast = WorkoutSessionHelper.isPastWeek(
-            _currentClient,
-            _selectedWeek,
-          );
-          final bool canCloneSelectedWeek = WorkoutSessionHelper.canCloneFromPreviousWeek(
-            client: _currentClient,
-            selectedWeek: _selectedWeek,
-            allSessions: allSessions,
-          );
+          final bool isSelectedWeekPast = widget.readOnly ||
+              WorkoutSessionHelper.isPastWeek(
+                _currentClient,
+                _selectedWeek,
+              );
+          final bool canCloneSelectedWeek = !widget.readOnly &&
+              WorkoutSessionHelper.canCloneFromPreviousWeek(
+                client: _currentClient,
+                selectedWeek: _selectedWeek,
+                allSessions: allSessions,
+              );
 
           return Column(
             children: [
@@ -608,7 +657,9 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
               ),
 
               // Chỉ hiện Spotlight Banner khi buổi đang tập nằm ở tuần khác tuần đang xem (tránh trùng lặp)
-              if (inProgressSession != null && inProgressSession.weekNumber != _selectedWeek)
+              if (!widget.readOnly &&
+                  inProgressSession != null &&
+                  inProgressSession.weekNumber != _selectedWeek)
                 ActiveWorkoutSpotlightCard(
                   session: inProgressSession,
                   isDifferentWeek: true,
@@ -634,6 +685,7 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                   color: AppColors.accentPrimary,
                   backgroundColor: AppColors.bgCard,
                   onRefresh: () async {
+                    if (widget.readOnly) return;
                     final firestore = Provider.of<FirestoreService>(context, listen: false);
                     await firestore.refreshProgramSessions(widget.client.id, widget.programId);
                   },
@@ -732,15 +784,18 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 6),
-            const Text(
-              'Bắt đầu buổi tập đầu tiên hoặc nạp giáo án có sẵn',
-              style: TextStyle(
+            Text(
+              widget.readOnly
+                  ? 'Hồ sơ được chia sẻ hiện chưa có buổi tập nào.'
+                  : 'Bắt đầu buổi tập đầu tiên hoặc nạp giáo án có sẵn',
+              style: const TextStyle(
                 fontSize: 13,
                 color: AppColors.textMuted,
               ),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 24),
+            if (!widget.readOnly) ...[
+              const SizedBox(height: 24),
 
             // Lựa chọn 1: [ 🚀 Bắt đầu Buổi tập Ngay ]
             _buildActionChoiceCard(
@@ -813,6 +868,7 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
               ),
               onPressed: () => _confirmDeleteCurrentClient(context),
             ),
+            ],
           ],
         ),
       ),
@@ -917,7 +973,9 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
           controller: _weekScrollController,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           scrollDirection: Axis.horizontal,
-          itemCount: effectiveTotalWeeks + 2, // +1 cho nút (+), +2 cho nút Hoàn thành / Tập tiếp
+          itemCount: widget.readOnly
+              ? effectiveTotalWeeks
+              : effectiveTotalWeeks + 2, // +1 cho nút (+), +2 cho nút Hoàn thành / Tập tiếp
           separatorBuilder: (_, __) => const SizedBox(width: 8),
           itemBuilder: (context, index) {
             // Nút dấu cộng (+) Thêm tuần mới sau tuần cuối cùng
@@ -987,7 +1045,7 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
             final weekNum = index + 1;
             final isSelected = _selectedWeek == weekNum;
             final isActiveWeek = activeWeek == weekNum;
-            final isPast = WorkoutSessionHelper.isPastWeek(_currentClient, weekNum);
+            final isPast = widget.readOnly || WorkoutSessionHelper.isPastWeek(_currentClient, weekNum);
             final weekStart = _getWeekStartDate(weekNum);
             final dateStr = _dayMonthFormat.format(weekStart);
 
@@ -1292,7 +1350,7 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
           client: _currentClient,
           programId: widget.programId,
           session: session,
-          readOnly: readOnly,
+          readOnly: readOnly || widget.readOnly,
         ),
       ),
     );
@@ -1405,22 +1463,24 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
             ),
             onPressed: () => _handleExportExcel(context),
           ),
-          const SizedBox(width: 6),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.accentPrimary,
-              foregroundColor: Colors.black,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              minimumSize: Size.zero,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          if (!widget.readOnly) ...[
+            const SizedBox(width: 6),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.accentPrimary,
+                foregroundColor: Colors.black,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                minimumSize: Size.zero,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              icon: const Icon(Icons.replay_rounded, size: 14, color: Colors.black),
+              label: const Text(
+                'TẬP TIẾP',
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11.5),
+              ),
+              onPressed: () => _showContinueTrainingDialog(context),
             ),
-            icon: const Icon(Icons.replay_rounded, size: 14, color: Colors.black),
-            label: const Text(
-              'TẬP TIẾP',
-              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11.5),
-            ),
-            onPressed: () => _showContinueTrainingDialog(context),
-          ),
+          ],
         ],
       ),
     );
@@ -1480,21 +1540,25 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                             borderRadius: BorderRadius.circular(4),
                             border: Border.all(color: AppColors.borderCard),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.calendar_month_outlined, size: 11, color: AppColors.accentSecondary),
-                              const SizedBox(width: 4),
-                              Text(
-                                dateRangeStr,
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.accentSecondary,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.calendar_month_outlined, size: 11, color: AppColors.accentSecondary),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    dateRangeStr,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.accentSecondary,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
+                              ],
+                            ),
                         ),
                       ],
                     ),
@@ -3844,8 +3908,12 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
   // ==========================================
   void _showEditExercisesModal(BuildContext context, WorkoutSession session) {
     final currentExercises = List<WorkoutExercise>.from(session.exercises);
-    final programSessions = Provider.of<FirestoreService>(context, listen: false)
-        .getActiveProgramCachedSessions(widget.client.id, widget.programId);
+    final firestore = Provider.of<FirestoreService>(context, listen: false);
+    final programSessions =
+        firestore.getActiveProgramCachedSessions(widget.client.id, widget.programId);
+    final allClientHistory =
+        firestore.getCachedClientSessions(widget.client.id, widget.programId);
+    final latestBio = firestore.getLatestBiometrics(widget.client.id);
 
     showModalBottomSheet(
       context: context,
@@ -3872,9 +3940,21 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                   currentSessionExercises: currentExercises,
                   currentSession: session,
                   recentProgramSessions: programSessions,
+                  client: _currentClient,
+                  latestBiometrics: latestBio,
                   initialTabIndex: initialTabIndex,
                   initialComboFilter: initialComboFilter,
                   onExerciseSelected: (exercise) {
+                    final profile = ExerciseWeightAdvisor.suggestForExercise(
+                      exerciseName: exercise.name,
+                      primaryMuscle: exercise.primaryMuscle,
+                      equipment: exercise.equipment,
+                      category: exercise.category,
+                      historySessions: allClientHistory,
+                      client: _currentClient,
+                      latestBiometrics: latestBio,
+                      excludeSessionId: session.id,
+                    );
                     setModalState(() {
                       currentExercises.add(
                         WorkoutExercise(
@@ -3882,11 +3962,7 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                           exerciseName: exercise.name,
                           primaryMuscle: exercise.primaryMuscle,
                           orderIndex: currentExercises.length + 1,
-                          sets: [
-                            WorkoutSet(setNumber: 1, weightKg: 40, reps: 10, rpe: '@8'),
-                            WorkoutSet(setNumber: 2, weightKg: 40, reps: 10, rpe: '@8'),
-                            WorkoutSet(setNumber: 3, weightKg: 40, reps: 10, rpe: '@8'),
-                          ],
+                          sets: ExerciseWeightAdvisor.buildInitialSets(profile: profile),
                         ),
                       );
                     });
@@ -3910,6 +3986,16 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                         existingIds.add(ex.id);
                         existingKeys.add(key);
                         added++;
+                        final profile = ExerciseWeightAdvisor.suggestForExercise(
+                          exerciseName: ex.name,
+                          primaryMuscle: ex.primaryMuscle,
+                          equipment: ex.equipment,
+                          category: ex.category,
+                          historySessions: allClientHistory,
+                          client: _currentClient,
+                          latestBiometrics: latestBio,
+                          excludeSessionId: session.id,
+                        );
                         currentExercises.add(
                           WorkoutExercise(
                             exerciseId: ex.id,
@@ -3917,11 +4003,7 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                             primaryMuscle: ex.primaryMuscle,
                             supersetGroup: supersetGroup,
                             orderIndex: currentExercises.length + 1,
-                            sets: [
-                              WorkoutSet(setNumber: 1, weightKg: 40, reps: 10, rpe: '@8'),
-                              WorkoutSet(setNumber: 2, weightKg: 40, reps: 10, rpe: '@8'),
-                              WorkoutSet(setNumber: 3, weightKg: 40, reps: 10, rpe: '@8'),
-                            ],
+                            sets: ExerciseWeightAdvisor.buildInitialSets(profile: profile),
                           ),
                         );
                       }
@@ -3933,8 +4015,8 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                           duration: const Duration(seconds: 2),
                           content: Text(
                             supersetGroup != null
-                                ? 'Đã thêm chuỗi Superset ($added bài) [$supersetGroup]!'
-                                : 'Đã thêm Combo $added bài tập vào buổi!',
+                                ? 'Đã thêm chuỗi Superset ($added bài) [$supersetGroup] theo mức tạ gợi ý!'
+                                : 'Đã thêm Combo $added bài tập với mức tạ gợi ý!',
                             style: const TextStyle(
                               color: AppColors.accentPrimary,
                               fontWeight: FontWeight.bold,
@@ -4057,7 +4139,9 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                                     ),
                                     subtitle: Text(
-                                      '${ex.primaryMuscle} • ${ex.sets.length} sets',
+                                      ex.sets.isNotEmpty
+                                          ? '${ex.primaryMuscle} • ${ex.sets.length} sets • ${ExerciseWeightProfile.formatKg(ex.sets.first.weightKg)} × ${ex.sets.first.reps}'
+                                          : '${ex.primaryMuscle} • ${ex.sets.length} sets',
                                       style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
                                     ),
                                     trailing: Row(

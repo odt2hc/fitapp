@@ -4,6 +4,7 @@ import '../core/constants/app_colors.dart';
 import '../core/constants/app_version.dart';
 import '../services/app_update_service.dart';
 import '../services/auth_service.dart';
+import '../widgets/share_profile_modal.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -281,7 +282,24 @@ class _LoginScreenState extends State<LoginScreen> {
                       auth.signInWithDemoAccount();
                     },
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 6),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.accentSecondary,
+                      side: BorderSide(color: AppColors.accentSecondary.withOpacity(0.45)),
+                      minimumSize: const Size(double.infinity, 44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.visibility_rounded, size: 18),
+                    label: const Text(
+                      'XEM HỒ SƠ BẰNG MÃ CHIA SẺ (CHỈ XEM)',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                    ),
+                    onPressed: () => EnterShareCodeDialog.show(context),
+                  ),
+                  const SizedBox(height: 12),
 
                   TextButton(
                     onPressed: () => setState(() => _isSignUp = !_isSignUp),

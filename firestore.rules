@@ -31,5 +31,18 @@ service cloud.firestore {
       allow read: if true;
       allow write: if request.auth != null;
     }
+
+    // Hồ sơ học viên được chia sẻ ở chế độ CHỈ XEM (Read-Only)
+    match /shared_profiles/{shareCode} {
+      allow get: if resource.data.isActive == true
+          || (request.auth != null && request.auth.uid == resource.data.ownerPtId)
+          || resource.data.ownerPtId == 'pt_demo_01';
+      allow list: if (request.auth != null && request.auth.uid == resource.data.ownerPtId)
+          || resource.data.ownerPtId == 'pt_demo_01';
+      allow create: if (request.auth != null && request.auth.uid == request.resource.data.ownerPtId)
+          || request.resource.data.ownerPtId == 'pt_demo_01';
+      allow update, delete: if (request.auth != null && request.auth.uid == resource.data.ownerPtId)
+          || resource.data.ownerPtId == 'pt_demo_01';
+    }
   }
 }
