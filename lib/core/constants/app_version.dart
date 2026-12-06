@@ -1,8 +1,8 @@
 /// Thông số phiên bản ứng dụng chuẩn hoá cho FitApp
-/// Được cập nhật đồng bộ với pubspec.yaml (version: 1.7.4+25)
+/// Được cập nhật đồng bộ với pubspec.yaml (version: 1.7.5+26)
 class AppVersion {
-  static const String versionName = '1.7.4';
-  static const int buildNumber = 25;
+  static const String versionName = '1.7.5';
+  static const int buildNumber = 26;
   static const String releaseDate = '06/12/2026';
 
   /// Kho lưu trữ GitHub phát hành OTA Cloud 24/7 (miễn phí, HTTPS CDN toàn cầu)

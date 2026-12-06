@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
@@ -312,26 +313,40 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 24),
                   Center(
-                    child: InkWell(
-                      onTap: () => AppUpdateService.checkForUpdate(
-                        context,
-                        showNoUpdateMessage: true,
-                      ),
-                      borderRadius: BorderRadius.circular(6),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        child: Text(
-                          'FITAPP ${AppVersion.formatted} • Chạm để kiểm tra cập nhật',
-                          style: TextStyle(
-                            color: AppColors.textMuted.withOpacity(0.45),
-                            fontSize: 11,
-                            letterSpacing: 0.5,
-                            fontWeight: FontWeight.w500,
+                    child: kIsWeb
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            child: Text(
+                              'FITAPP ${AppVersion.formatted} • Tự động cập nhật trực tuyến',
+                              style: TextStyle(
+                                color: AppColors.textMuted.withOpacity(0.45),
+                                fontSize: 11,
+                                letterSpacing: 0.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          )
+                        : InkWell(
+                            onTap: () => AppUpdateService.checkForUpdate(
+                              context,
+                              showNoUpdateMessage: true,
+                            ),
+                            borderRadius: BorderRadius.circular(6),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              child: Text(
+                                'FITAPP ${AppVersion.formatted} • Chạm để kiểm tra cập nhật',
+                                style: TextStyle(
+                                  color: AppColors.textMuted.withOpacity(0.45),
+                                  fontSize: 11,
+                                  letterSpacing: 0.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
                           ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ),
                   ),
                 ],
               ),

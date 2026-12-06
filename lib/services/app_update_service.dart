@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_version.dart';
+import '../core/utils/web_reloader.dart';
 import 'ota_downloader_stub.dart'
     if (dart.library.io) 'ota_downloader_io.dart' as ota_io;
 
@@ -52,9 +53,39 @@ class AppUpdateService {
   static final FirebaseFirestore _db = FirebaseFirestore.instance;
   static bool _hasAutoCheckedThisSession = false;
   static bool _isChecking = false;
+  static StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _webReleaseSub;
 
   static const MethodChannel _installerChannel =
       MethodChannel('com.fitapp.fitapp/installer');
+
+  /// Lắng nghe phiên bản mới theo thời gian thực trên nền tảng Web để tự động cập nhật (zero-click)
+  static void startWebAutoUpdateListener() {
+    if (!kIsWeb || _webReleaseSub != null) return;
+    checkWebVersionNow();
+    try {
+      _webReleaseSub = _db
+          .collection('system_config')
+          .doc('app_release')
+          .snapshots()
+          .listen(
+        (snap) {
+          if (!snap.exists || snap.data() == null) return;
+          final info = AppReleaseInfo.fromMap(snap.data()!);
+          if (info.buildNumber > AppVersion.buildNumber) {
+            triggerWebAutoReload(
+              targetKey: '${info.versionName}+${info.buildNumber}',
+              versionLabel: 'v${info.versionName}',
+            );
+          }
+        },
+        onError: (e) {
+          debugPrint('Web auto-update listener notice: $e');
+        },
+      );
+    } catch (e) {
+      debugPrint('Web auto-update listener setup notice: $e');
+    }
+  }
 
   /// Lấy root BuildContext an toàn để không bị mất hiệu lực khi đóng PopupMenu / ModalBottomSheet
   static BuildContext _resolveSafeContext(BuildContext context) {
@@ -83,10 +114,10 @@ class AppUpdateService {
         buildNumber: AppVersion.buildNumber,
         releaseDate: AppVersion.releaseDate,
         releaseNotes: const [
-          'Chuẩn Cơ sinh học S&C & Nắm bắt Mức Tạ: áp dụng Progressive Overload cho bài đa khớp chủ lực (Squat, RDL, DL...) và Double Progression cho bài cô lập, kèm trần an toàn theo Cân nặng & InBody (SMM, % mỡ, tuổi, chấn thương) chống tập quá sức.',
-          'Chia sẻ Hồ sơ (Profile) Chế độ Chỉ Xem: tạo mã FIT-XXXXXX hoặc link Web (fitapp-pt.web.app/?share=...) để người nhận xem giáo án, InBody, dinh dưỡng & tiến độ mà không thể chỉnh sửa hay xóa dữ liệu.',
-          'Gợi ý bài tập tiếp theo & Combo Thân trên / Thân dưới thông minh: tránh trùng nhóm cơ đang mỏi, cân bằng Thân trên–Thân dưới & Mặt trước–Mặt sau, kèm chuỗi Superset tập chung.',
-          'Website trực tuyến 24/7 tại https://fitapp-pt.web.app đồng bộ hai chiều với App Android qua Firebase Firestore & Cloud OTA HTTPS.',
+          'Tự động Cập nhật Web 100% không cần chạm: bản Web (fitapp-pt.web.app) tự phát hiện bản mới theo thời gian thực, tự xóa cache cũ & tải lại phiên bản mới nhất mà không cần kiểm tra thủ công.',
+          'Chuẩn Cơ sinh học S&C & Nắm bắt Mức Tạ: áp dụng Progressive Overload cho bài đa khớp chủ lực (Squat, RDL, DL...) và Double Progression cho bài cô lập, kèm trần an toàn theo Cân nặng & InBody.',
+          'Chia sẻ Hồ sơ (Profile) Chế độ Chỉ Xem: tạo mã FIT-XXXXXX hoặc link Web (fitapp-pt.web.app/?share=...) để xem giáo án, InBody, dinh dưỡng & tiến độ mà không thể chỉnh sửa dữ liệu.',
+          'Gợi ý bài tập tiếp theo & Combo Thân trên / Thân dưới thông minh kèm Cloud OTA 24/7 HTTPS.',
         ],
         downloadUrl: chosenUrl,
       );
@@ -105,6 +136,10 @@ class AppUpdateService {
     BuildContext context, {
     bool showNoUpdateMessage = false,
   }) async {
+    if (kIsWeb) {
+      checkWebVersionNow();
+      return;
+    }
     if (_isChecking) return;
     if (!showNoUpdateMessage && _hasAutoCheckedThisSession) {
       return;

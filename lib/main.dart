@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -6,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import 'firebase_options.dart';
 import 'core/constants/app_theme.dart';
+import 'services/app_update_service.dart';
 import 'services/auth_service.dart';
 import 'services/firestore_service.dart';
 import 'services/profile_share_service.dart';
@@ -67,6 +69,9 @@ class _AuthGateState extends State<AuthGate> {
   @override
   void initState() {
     super.initState();
+    if (kIsWeb) {
+      AppUpdateService.startWebAutoUpdateListener();
+    }
     _pendingShareCode = ProfileShareService.extractShareCode(
       Uri.base.queryParameters['share'] ?? '',
     );

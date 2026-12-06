@@ -28,6 +28,8 @@
 </head>
 <body>
   <script>
+    window.__FITAPP_DEPLOY_ID__ = '__FITAPP_DEPLOY_ID__';
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(function(regs) {
         for (var i = 0; i < regs.length; i++) {
@@ -38,12 +40,92 @@
     if ('caches' in window) {
       caches.keys().then(function(names) {
         for (var i = 0; i < names.length; i++) {
-          if (names[i].indexOf('flutter-') !== -1) {
+          if (names[i].indexOf('flutter-') !== -1 || names[i].indexOf('workbox-') !== -1) {
             caches.delete(names[i]);
           }
         }
       });
     }
+
+    (function() {
+      var isReloading = false;
+
+      window.fitappTriggerWebReload = function(targetKey, versionLabel) {
+        if (isReloading) return;
+        try {
+          if (targetKey && sessionStorage.getItem('fitapp_reloaded_key') === targetKey) {
+            return;
+          }
+          if (targetKey) {
+            sessionStorage.setItem('fitapp_reloaded_key', targetKey);
+          }
+        } catch (e) {}
+
+        isReloading = true;
+        try {
+          var existing = document.getElementById('fitapp-auto-update-banner');
+          if (!existing && document.body) {
+            var banner = document.createElement('div');
+            banner.id = 'fitapp-auto-update-banner';
+            banner.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#141821;color:#CCFF00;border:1px solid rgba(204,255,0,0.45);border-radius:12px;padding:10px 16px;font-family:system-ui,-apple-system,sans-serif;font-size:13px;font-weight:700;box-shadow:0 8px 28px rgba(0,0,0,0.5);max-width:92vw;text-align:center;';
+            banner.textContent = '⚡ Đã có phiên bản mới ' + (versionLabel ? (versionLabel + ' ') : '') + '— đang tự động cập nhật...';
+            document.body.appendChild(banner);
+          }
+        } catch (e) {}
+
+        var doReload = function() {
+          window.location.reload();
+        };
+
+        var cleanup = [];
+        if ('serviceWorker' in navigator) {
+          cleanup.push(
+            navigator.serviceWorker.getRegistrations().then(function(regs) {
+              return Promise.all(regs.map(function(r) { return r.unregister(); }));
+            }).catch(function() {})
+          );
+        }
+        if ('caches' in window) {
+          cleanup.push(
+            caches.keys().then(function(names) {
+              return Promise.all(names.map(function(n) { return caches.delete(n); }));
+            }).catch(function() {})
+          );
+        }
+        Promise.all(cleanup).finally(function() {
+          setTimeout(doReload, 800);
+        });
+      };
+
+      window.fitappCheckWebVersionNow = function() {
+        var currentKey = window.__FITAPP_DEPLOY_ID__;
+        if (!currentKey || currentKey.indexOf('__FITAPP_') === 0) return;
+
+        fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+          .then(function(resp) {
+            if (!resp.ok) return null;
+            return resp.json();
+          })
+          .then(function(data) {
+            if (!data) return;
+            var remoteKey = data.deploy_id || (data.version && data.build_number ? (data.version + '+' + data.build_number) : '');
+            if (remoteKey && remoteKey !== currentKey) {
+              window.fitappTriggerWebReload(remoteKey, data.version ? ('v' + data.version) : '');
+            }
+          })
+          .catch(function() {});
+      };
+
+      setTimeout(window.fitappCheckWebVersionNow, 2500);
+      setInterval(window.fitappCheckWebVersionNow, 45000);
+      document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'visible') {
+          window.fitappCheckWebVersionNow();
+        }
+      });
+      window.addEventListener('focus', window.fitappCheckWebVersionNow);
+      window.addEventListener('online', window.fitappCheckWebVersionNow);
+    })();
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

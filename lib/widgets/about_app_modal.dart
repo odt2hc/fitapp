@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_version.dart';
@@ -203,26 +204,62 @@ class _AboutAppModalState extends State<AboutAppModal> with SingleTickerProvider
             ),
             child: Row(
               children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.accentPrimary,
-                      foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                if (kIsWeb)
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF38BDF8).withOpacity(0.10),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: const Color(0xFF38BDF8).withOpacity(0.32),
+                        ),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.cloud_done_rounded,
+                            size: 17,
+                            color: Color(0xFF38BDF8),
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Tự động cập nhật trực tuyến',
+                              style: TextStyle(
+                                color: Color(0xFF7DD3FC),
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    icon: const Icon(Icons.system_update_rounded, size: 18, color: Colors.black),
-                    label: const Text(
-                      'KIỂM TRA CẬP NHẬT',
-                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5),
+                  )
+                else
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.accentPrimary,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      icon: const Icon(Icons.system_update_rounded, size: 18, color: Colors.black),
+                      label: const Text(
+                        'KIỂM TRA CẬP NHẬT',
+                        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5),
+                      ),
+                      onPressed: () {
+                        final rootCtx = Navigator.of(context, rootNavigator: true).context;
+                        Navigator.pop(context);
+                        AppUpdateService.checkForUpdate(rootCtx, showNoUpdateMessage: true);
+                      },
                     ),
-                    onPressed: () {
-                      final rootCtx = Navigator.of(context, rootNavigator: true).context;
-                      Navigator.pop(context);
-                      AppUpdateService.checkForUpdate(rootCtx, showNoUpdateMessage: true);
-                    },
                   ),
-                ),
                 const SizedBox(width: 10),
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(
@@ -386,6 +423,12 @@ class _AboutAppModalState extends State<AboutAppModal> with SingleTickerProvider
   /// Tab 2: Danh sách các cải tiến và điểm mới trong phiên bản hiện tại
   Widget _buildWhatsNewTab() {
     const updates = [
+      _UpdateItem(
+        tag: 'AUTO WEB',
+        tagColor: Color(0xFF38BDF8),
+        title: 'Tự động Cập nhật Phiên bản Web (Không cần kiểm tra thủ công)',
+        desc: 'Bản Web (fitapp-pt.web.app) tự động phát hiện bản phát hành mới qua thời gian thực, tự xóa cache cũ và làm mới lên bản mới nhất mà không cần bấm kiểm tra cập nhật.',
+      ),
       _UpdateItem(
         tag: 'S&C AI',
         tagColor: AppColors.accentPrimary,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -1605,22 +1606,23 @@ class _ClientDirectoryScreenState extends State<ClientDirectoryScreen> {
                 ),
               ),
               const PopupMenuDivider(height: 1),
-              const PopupMenuItem(
-                value: 'check_update',
-                child: Row(
-                  children: [
-                    Icon(Icons.system_update_rounded, color: AppColors.accentPrimary, size: 20),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Kiểm tra cập nhật',
-                        style: TextStyle(color: AppColors.textPrimary),
-                        overflow: TextOverflow.ellipsis,
+              if (!kIsWeb)
+                const PopupMenuItem(
+                  value: 'check_update',
+                  child: Row(
+                    children: [
+                      Icon(Icons.system_update_rounded, color: AppColors.accentPrimary, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Kiểm tra cập nhật',
+                          style: TextStyle(color: AppColors.textPrimary),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
               const PopupMenuItem(
                 value: 'about_app',
                 child: Row(

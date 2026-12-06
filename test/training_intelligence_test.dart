@@ -994,6 +994,19 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(
+        find.text('Tự động Cập nhật Phiên bản Web (Không cần kiểm tra thủ công)'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Nắm bắt Mức Tạ & Chuẩn Trần An Toàn Theo Cơ Thể'),
+        150,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
         find.text('Nắm bắt Mức Tạ & Chuẩn Trần An Toàn Theo Cơ Thể'),
         findsOneWidget,
       );
