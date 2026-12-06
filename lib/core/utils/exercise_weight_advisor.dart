@@ -43,6 +43,9 @@ class ExerciseWeightProfile {
   final double optimalMaxWeightKg;
   final double relativeBwRatio;
   final bool exceedsSafeCeiling;
+  final double currentBodyWeightKg;
+  final double? weightDeltaSinceLastSessionKg;
+  final String? weightTrendNote;
 
   const ExerciseWeightProfile({
     required this.canonicalKey,
@@ -67,6 +70,9 @@ class ExerciseWeightProfile {
     this.optimalMaxWeightKg = 0.0,
     this.relativeBwRatio = 0.0,
     this.exceedsSafeCeiling = false,
+    this.currentBodyWeightKg = 0.0,
+    this.weightDeltaSinceLastSessionKg,
+    this.weightTrendNote,
   });
 
   static String formatKg(double kg) {
@@ -84,11 +90,13 @@ class _SessionWorkingSummary {
   final List<WorkoutSet> workingSets;
   final WorkoutSet topSet;
   final int rawSetCount;
+  final DateTime? sessionDate;
 
   const _SessionWorkingSummary({
     required this.workingSets,
     required this.topSet,
     required this.rawSetCount,
+    this.sessionDate,
   });
 }
 
@@ -171,6 +179,7 @@ class ExerciseWeightAdvisor {
     required List<WorkoutSession> historySessions,
     Client? client,
     Biometrics? latestBiometrics,
+    List<Biometrics>? biometricsHistory,
     String? excludeSessionId,
   }) {
     final key = _canonical(exerciseName);
@@ -234,6 +243,7 @@ class ExerciseWeightAdvisor {
           workingSets: effectiveWorking,
           topSet: topSet,
           rawSetCount: sets.isNotEmpty ? sets.length : 3,
+          sessionDate: item.session.startTime ?? item.session.endTime,
         ),
       );
     }
@@ -247,6 +257,7 @@ class ExerciseWeightAdvisor {
         category: category,
         client: client,
         latestBiometrics: latestBiometrics,
+        biometricsHistory: biometricsHistory,
       );
     }
 
@@ -315,7 +326,7 @@ class ExerciseWeightAdvisor {
     setCounts.sort();
     final int medianSetCount = setCounts[setCounts.length ~/ 2].clamp(2, 5);
 
-    // 2. Lượng giá trần an toàn & vai trò cơ sinh học dựa trên cân nặng & InBody
+    // 2. Lượng giá trần an toàn & vai trò cơ sinh học dựa trên cân nặng & lịch sử InBody
     final assessment = BiomechanicalLoadStandards.assessExerciseLoad(
       exerciseName: exerciseName,
       primaryMuscle: primaryMuscle,
@@ -324,6 +335,7 @@ class ExerciseWeightAdvisor {
       currentWorkingKg: lastWeightKg,
       client: client,
       latestBiometrics: latestBiometrics,
+      biometricsHistory: biometricsHistory,
     );
 
     final double step = incrementStepFor(
@@ -334,15 +346,39 @@ class ExerciseWeightAdvisor {
       referenceWeightKg: lastWeightKg > 0 ? lastWeightKg : habitualWeightKg,
     );
 
+    // 3. Quy đổi allometric theo biến động cân nặng giữa buổi tập gần nhất và hiện tại
+    final double currentBw = assessment.body.actualWeightKg;
+    final double sessionBw = BiomechanicalLoadStandards.resolveWeightAtDate(
+      date: summaries.last.sessionDate,
+      biometricsHistory: biometricsHistory,
+      fallbackWeightKg: currentBw,
+    );
+    final double bwDelta = currentBw - sessionBw;
+    final double bwRatio = sessionBw > 0 ? currentBw / sessionBw : 1.0;
+    final bool hasSignificantBwShift = (bwRatio - 1.0).abs() >= 0.03 &&
+        assessment.role != ExerciseOverloadRole.coreBodyweight;
+    final double allometric = hasSignificantBwShift
+        ? math.pow(bwRatio, 0.67).toDouble().clamp(0.82, 1.18)
+        : 1.0;
+    final double effectiveLastKg = hasSignificantBwShift
+        ? _roundToStep(lastWeightKg * allometric, step)
+        : lastWeightKg;
+    final double effectiveHabitualKg = hasSignificantBwShift
+        ? _roundToStep(habitualWeightKg * allometric, step)
+        : habitualWeightKg;
+
     final double parsedRpe = FitnessCalculators.parseRpe(lastRpe);
+    final double maxProgRpe =
+        assessment.body.weightTrajectory?.progressionMaxRpe ?? 7.5;
     final double ceilingKg = assessment.injuryRiskCeilingKg;
     final double optimalMaxKg = assessment.optimalWorkingMaxKg;
-    final bool exceedsSafeCeiling = ceilingKg > 0 && lastWeightKg > ceilingKg;
+    final bool exceedsSafeCeiling =
+        ceilingKg > 0 && (effectiveLastKg > ceilingKg || lastWeightKg > ceilingKg);
 
     late final WeightSuggestionMode mode;
     late final double suggestedWeightKg;
     late final int suggestedReps;
-    late final String reasonLabel;
+    late String reasonLabel;
 
     if (assessment.role == ExerciseOverloadRole.coreBodyweight) {
       mode = WeightSuggestionMode.maintain;
@@ -353,9 +389,9 @@ class ExerciseWeightAdvisor {
     } else if (exceedsSafeCeiling) {
       // Ưu tiên 1: Vượt trần an toàn cơ thể -> hạ về ngưỡng an toàn chống chấn thương
       mode = WeightSuggestionMode.injuryGuard;
-      if (habitualWeightKg <= ceilingKg &&
-          habitualWeightKg >= optimalMaxKg * 0.85) {
-        suggestedWeightKg = habitualWeightKg;
+      if (effectiveHabitualKg <= ceilingKg &&
+          effectiveHabitualKg >= optimalMaxKg * 0.85) {
+        suggestedWeightKg = effectiveHabitualKg;
       } else {
         suggestedWeightKg = optimalMaxKg > 0 ? optimalMaxKg : ceilingKg;
       }
@@ -365,64 +401,66 @@ class ExerciseWeightAdvisor {
     } else if (parsedRpe >= 9.5) {
       // Ưu tiên 2: RPE quá cao -> Deload / giữ tạ phục hồi
       mode = WeightSuggestionMode.deload;
-      if (parsedRpe >= 9.8 && lastWeightKg > step * 2) {
-        final rawDeload = _roundToStep(lastWeightKg - step, step);
+      if (parsedRpe >= 9.8 && effectiveLastKg > step * 2) {
+        final rawDeload = _roundToStep(effectiveLastKg - step, step);
         suggestedWeightKg =
             ceilingKg > 0 ? math.min(rawDeload, ceilingKg) : rawDeload;
         reasonLabel =
             'Buổi trước rất nặng ($lastRpe) → giảm nhẹ về ${ExerciseWeightProfile.formatKg(suggestedWeightKg)} để đảm bảo form & hồi phục';
       } else {
-        suggestedWeightKg =
-            ceilingKg > 0 ? math.min(habitualWeightKg, ceilingKg) : habitualWeightKg;
+        suggestedWeightKg = ceilingKg > 0
+            ? math.min(effectiveHabitualKg, ceilingKg)
+            : effectiveHabitualKg;
         reasonLabel =
             'Buổi trước chạm ngưỡng ($lastRpe) → giữ mức quen ${ExerciseWeightProfile.formatKg(suggestedWeightKg)}';
       }
       suggestedReps = typicalReps;
-    } else if (optimalMaxKg > 0 && lastWeightKg >= optimalMaxKg) {
+    } else if (optimalMaxKg > 0 && effectiveLastKg >= optimalMaxKg) {
       // Ưu tiên 3: Đã chạm vùng tải tối ưu theo thể trọng
       final canMicroAdvance = assessment.role ==
               ExerciseOverloadRole.primaryCompound &&
           lastRpe.trim().isNotEmpty &&
-          parsedRpe <= 7.0 &&
+          parsedRpe <= math.min(7.0, maxProgRpe) &&
           lastReps >= assessment.repRangeMax &&
-          _roundToStep(lastWeightKg + step, step) <= ceilingKg;
+          _roundToStep(effectiveLastKg + step, step) <= ceilingKg;
 
       if (canMicroAdvance) {
         mode = WeightSuggestionMode.progression;
-        suggestedWeightKg = _roundToStep(lastWeightKg + step, step);
+        suggestedWeightKg = _roundToStep(effectiveLastKg + step, step);
         suggestedReps = assessment.repRangeMin;
         reasonLabel =
             'Form vững trong vùng trần tối ưu ($lastRpe • $lastReps reps) → nhích nhẹ lên ${ExerciseWeightProfile.formatKg(suggestedWeightKg)} (trần ${ExerciseWeightProfile.formatCompactKg(ceilingKg)})';
       } else {
         mode = WeightSuggestionMode.optimalCeiling;
-        suggestedWeightKg =
-            ceilingKg > 0 ? lastWeightKg.clamp(0.0, ceilingKg) : lastWeightKg;
+        suggestedWeightKg = ceilingKg > 0
+            ? effectiveLastKg.clamp(0.0, ceilingKg)
+            : effectiveLastKg;
         suggestedReps = lastReps < assessment.repRangeMax
             ? lastReps + 1
             : lastReps;
         reasonLabel =
-            'Đã chạm vùng tải tối ưu theo thể trọng (${ExerciseWeightProfile.formatCompactKg(lastWeightKg)}) → giữ tạ chuẩn form, ưu tiên Tempo/$suggestedReps reps (trần an toàn ${ExerciseWeightProfile.formatCompactKg(ceilingKg)})';
+            'Đã chạm vùng tải tối ưu theo thể trọng (${ExerciseWeightProfile.formatCompactKg(suggestedWeightKg)}) → giữ tạ chuẩn form, ưu tiên Tempo/$suggestedReps reps (trần an toàn ${ExerciseWeightProfile.formatCompactKg(ceilingKg)})';
       }
     } else if (assessment.role == ExerciseOverloadRole.isolationAccessory) {
       // Ưu tiên 4a: Bài cô lập -> Double Progression (tăng Reps đến đỉnh ngưỡng trước khi nhích tạ)
       final canAdvanceIso = lastRpe.trim().isNotEmpty &&
-          parsedRpe <= 7.5 &&
+          parsedRpe <= maxProgRpe &&
           lastReps >= assessment.repRangeMax &&
           (optimalMaxKg <= 0 ||
-              _roundToStep(lastWeightKg + step, step) <= optimalMaxKg);
+              _roundToStep(effectiveLastKg + step, step) <= optimalMaxKg);
 
       if (canAdvanceIso) {
         mode = WeightSuggestionMode.progression;
-        suggestedWeightKg = _roundToStep(lastWeightKg + step, step);
+        suggestedWeightKg = _roundToStep(effectiveLastKg + step, step);
         suggestedReps = assessment.repRangeMin;
         reasonLabel =
             'Đã đạt đỉnh $lastReps reps ($lastRpe) ở bài cô lập → tăng nhẹ +${step % 1 == 0 ? step.toInt() : step}kg (${ExerciseWeightProfile.formatCompactKg(suggestedWeightKg)})';
       } else {
         mode = WeightSuggestionMode.maintain;
         suggestedWeightKg =
-            (ceilingKg > 0 && habitualWeightKg > ceilingKg)
+            (ceilingKg > 0 && effectiveHabitualKg > ceilingKg)
                 ? optimalMaxKg
-                : habitualWeightKg;
+                : effectiveHabitualKg;
         suggestedReps = (parsedRpe <= 8.5 && lastReps < assessment.repRangeMax)
             ? lastReps + 1
             : typicalReps;
@@ -432,13 +470,13 @@ class ExerciseWeightAdvisor {
     } else if (assessment.role == ExerciseOverloadRole.secondaryCompound) {
       // Ưu tiên 4b: Bài phụ đa khớp -> ưu tiên hoàn thành mốc rep rồi mới tăng tải
       final readySecondary = lastRpe.trim().isNotEmpty &&
-          parsedRpe <= 7.5 &&
+          parsedRpe <= maxProgRpe &&
           (lastReps >= 10 || (lastReps >= typicalReps && parsedRpe <= 7.0));
       if (readySecondary) {
-        final rawNext = _roundToStep(lastWeightKg + step, step);
+        final rawNext = _roundToStep(effectiveLastKg + step, step);
         final cappedNext =
             ceilingKg > 0 ? math.min(rawNext, ceilingKg) : rawNext;
-        if (cappedNext > lastWeightKg) {
+        if (cappedNext > effectiveLastKg) {
           mode = WeightSuggestionMode.progression;
           suggestedWeightKg = cappedNext;
           suggestedReps = assessment.repRangeMin;
@@ -446,7 +484,7 @@ class ExerciseWeightAdvisor {
               'Bài phụ đa khớp nhẹ ($lastRpe • $lastReps reps) → tăng lên ${ExerciseWeightProfile.formatKg(suggestedWeightKg)}';
         } else {
           mode = WeightSuggestionMode.optimalCeiling;
-          suggestedWeightKg = lastWeightKg;
+          suggestedWeightKg = effectiveLastKg;
           suggestedReps =
               lastReps < assessment.repRangeMax ? lastReps + 1 : lastReps;
           reasonLabel =
@@ -455,21 +493,23 @@ class ExerciseWeightAdvisor {
       } else {
         mode = WeightSuggestionMode.maintain;
         final double rawSuggested =
-            lastWeightKg >= habitualWeightKg ? lastWeightKg : habitualWeightKg;
+            effectiveLastKg >= effectiveHabitualKg
+                ? effectiveLastKg
+                : effectiveHabitualKg;
         suggestedWeightKg =
             (ceilingKg > 0 && rawSuggested > ceilingKg) ? ceilingKg : rawSuggested;
         suggestedReps = (parsedRpe <= 8.5 && lastReps < assessment.repRangeMax)
             ? lastReps + 1
             : typicalReps;
         reasonLabel =
-            'Mức quen ${ExerciseWeightProfile.formatKg(habitualWeightKg)} → ưu tiên nâng lên $suggestedReps reps chuẩn form';
+            'Mức quen ${ExerciseWeightProfile.formatKg(suggestedWeightKg)} → ưu tiên nâng lên $suggestedReps reps chuẩn form';
       }
     } else {
       // Ưu tiên 4c: Bài đa khớp chủ lực (Squat, RDL, DL, Bench, Row...) -> Progressive Overload có trần bảo vệ
       if (lastRpe.trim().isNotEmpty &&
-          parsedRpe <= 7.5 &&
+          parsedRpe <= maxProgRpe &&
           lastReps >= typicalReps) {
-        final rawNext = _roundToStep(lastWeightKg + step, step);
+        final rawNext = _roundToStep(effectiveLastKg + step, step);
         suggestedWeightKg =
             ceilingKg > 0 ? math.min(rawNext, ceilingKg) : rawNext;
         mode = WeightSuggestionMode.progression;
@@ -479,19 +519,26 @@ class ExerciseWeightAdvisor {
       } else {
         mode = WeightSuggestionMode.maintain;
         final double rawSuggested =
-            lastWeightKg >= habitualWeightKg ? lastWeightKg : habitualWeightKg;
+            effectiveLastKg >= effectiveHabitualKg
+                ? effectiveLastKg
+                : effectiveHabitualKg;
         suggestedWeightKg =
             (ceilingKg > 0 && rawSuggested > ceilingKg) ? ceilingKg : rawSuggested;
         suggestedReps = typicalReps;
         reasonLabel =
-            'Mức tạ quen tập (${ExerciseWeightProfile.formatKg(habitualWeightKg)} × $typicalReps) qua ${summaries.length} buổi • Trần an toàn ${ExerciseWeightProfile.formatCompactKg(ceilingKg)}';
+            'Mức tạ quen tập (${ExerciseWeightProfile.formatKg(suggestedWeightKg)} × $typicalReps) qua ${summaries.length} buổi • Trần an toàn ${ExerciseWeightProfile.formatCompactKg(ceilingKg)}';
       }
+    }
+
+    if (hasSignificantBwShift) {
+      reasonLabel =
+          '$reasonLabel • Cân nặng ${sessionBw.toStringAsFixed(1)}→${currentBw.toStringAsFixed(1)}kg';
     }
 
     final List<double> presets = _buildQuickPresets(
       suggestedWeightKg: suggestedWeightKg,
-      habitualWeightKg: habitualWeightKg,
-      lastWeightKg: lastWeightKg,
+      habitualWeightKg: effectiveHabitualKg,
+      lastWeightKg: effectiveLastKg,
       step: step,
       maxSafeKg: ceilingKg,
     );
@@ -519,6 +566,11 @@ class ExerciseWeightAdvisor {
       optimalMaxWeightKg: optimalMaxKg,
       relativeBwRatio: assessment.currentRelativeBwRatio,
       exceedsSafeCeiling: exceedsSafeCeiling,
+      currentBodyWeightKg: currentBw,
+      weightDeltaSinceLastSessionKg: hasSignificantBwShift
+          ? double.parse(bwDelta.toStringAsFixed(1))
+          : null,
+      weightTrendNote: assessment.body.weightTrajectory?.summaryVi,
     );
   }
 
@@ -530,6 +582,7 @@ class ExerciseWeightAdvisor {
     required String category,
     Client? client,
     Biometrics? latestBiometrics,
+    List<Biometrics>? biometricsHistory,
   }) {
     final assessment = BiomechanicalLoadStandards.assessExerciseLoad(
       exerciseName: exerciseName,
@@ -539,6 +592,7 @@ class ExerciseWeightAdvisor {
       currentWorkingKg: 0.0,
       client: client,
       latestBiometrics: latestBiometrics,
+      biometricsHistory: biometricsHistory,
     );
 
     if (assessment.role == ExerciseOverloadRole.coreBodyweight) {
@@ -596,6 +650,8 @@ class ExerciseWeightAdvisor {
       optimalMaxWeightKg: assessment.optimalWorkingMaxKg,
       relativeBwRatio: 0.0,
       exceedsSafeCeiling: false,
+      currentBodyWeightKg: assessment.body.actualWeightKg,
+      weightTrendNote: assessment.body.weightTrajectory?.summaryVi,
     );
   }
 
@@ -641,6 +697,7 @@ class ExerciseWeightAdvisor {
     required List<WorkoutSession> historySessions,
     Client? client,
     Biometrics? latestBiometrics,
+    List<Biometrics>? biometricsHistory,
     String? excludeSessionId,
   }) {
     final Map<String, WorkoutExercise> representatives = {};
@@ -661,6 +718,7 @@ class ExerciseWeightAdvisor {
         historySessions: historySessions,
         client: client,
         latestBiometrics: latestBiometrics,
+        biometricsHistory: biometricsHistory,
         excludeSessionId: excludeSessionId,
       );
     });

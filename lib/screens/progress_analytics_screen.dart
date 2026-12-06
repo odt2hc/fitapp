@@ -195,6 +195,7 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
         sessions: sessions,
         latestBiometrics: latestBio,
         previousBiometrics: prevBio,
+        biometricsHistory: biometricsList,
         client: widget.client,
         clientWeight: clientWeight,
       );
@@ -225,6 +226,7 @@ class _ProgressAnalyticsScreenState extends State<ProgressAnalyticsScreen> {
         bodyReport: overallBodyReport,
         client: widget.client,
         latestBiometrics: latestBio,
+        biometricsHistory: biometricsList,
       );
     }
 

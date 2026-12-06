@@ -413,6 +413,7 @@ class TrainingIntelligenceAnalyzer {
     BodyDevelopmentReport? bodyReport,
     Client? client,
     Biometrics? latestBiometrics,
+    List<Biometrics>? biometricsHistory,
   }) {
     final resolvedBodyReport = bodyReport ??
         MuscleDevelopmentAnalyzer.evaluate(
@@ -505,6 +506,7 @@ class TrainingIntelligenceAnalyzer {
       exerciseBuckets,
       client: client,
       latestBiometrics: latestBiometrics,
+      biometricsHistory: biometricsHistory,
     );
     final compensation = _evaluateCompensation(
       sessions: sortedSessions,
@@ -548,6 +550,7 @@ class TrainingIntelligenceAnalyzer {
     Map<String, _ExerciseWeekBucket> buckets, {
     Client? client,
     Biometrics? latestBiometrics,
+    List<Biometrics>? biometricsHistory,
   }) {
     final List<ExerciseOverloadInsight> insights = [];
     int multiWeekCount = 0;
@@ -603,6 +606,7 @@ class TrainingIntelligenceAnalyzer {
         currentWorkingKg: latest.bestWeightKg,
         client: client,
         latestBiometrics: latestBiometrics,
+        biometricsHistory: biometricsHistory,
       );
 
       OverloadStatus status = OverloadStatus.baseline;

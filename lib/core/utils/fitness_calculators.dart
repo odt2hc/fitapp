@@ -213,6 +213,7 @@ class FitnessCalculators {
     required List<WorkoutSession> sessions,
     Biometrics? latestBiometrics,
     Biometrics? previousBiometrics,
+    List<Biometrics>? biometricsHistory,
     Client? client,
     double? clientWeight,
   }) {
@@ -381,6 +382,7 @@ class FitnessCalculators {
       currentWorkingKg: current1Rm / 1.25,
       client: client,
       latestBiometrics: latestBiometrics,
+      biometricsHistory: biometricsHistory,
       fallbackWeightKg: realWeight,
     );
     final double structuralCeiling1Rm = assessment.structural1RmCeilingKg > 0

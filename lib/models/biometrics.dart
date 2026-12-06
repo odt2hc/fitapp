@@ -12,6 +12,7 @@ class Biometrics {
   final double? skeletalMuscleMass; // kg (SMM)
   final int? inBodyScore; // Điểm InBody (VD: 78/100)
   final String? inBodyImageUrl;
+  final String? note; // Ghi chú (VD: Cân sáng khi đói, Cập nhật cân nặng nhanh)
 
   Biometrics({
     required this.id,
@@ -25,7 +26,64 @@ class Biometrics {
     this.skeletalMuscleMass,
     this.inBodyScore,
     this.inBodyImageUrl,
+    this.note,
   });
+
+  /// Phân biệt phiếu InBody đầy đủ với bản ghi cập nhật cân nặng nhanh.
+  bool get isFullInBodyScan =>
+      skeletalMuscleMass != null || bodyFatPct != null || inBodyScore != null;
+
+  /// Tổng hợp bản ghi hiệu dụng mới nhất: kết hợp cân nặng mới nhất với chỉ số SMM / % mỡ InBody gần nhất.
+  static Biometrics compositeFromHistory(List<Biometrics> logs) {
+    final sorted = List<Biometrics>.from(logs)
+      ..sort((a, b) => b.date.compareTo(a.date));
+    final newest = sorted.first;
+
+    Biometrics? firstWhereMatch(bool Function(Biometrics b) test) {
+      for (final b in sorted) {
+        if (test(b)) return b;
+      }
+      return null;
+    }
+
+    final smmRef = firstWhereMatch((b) => b.skeletalMuscleMass != null);
+    final bfRef = firstWhereMatch((b) => b.bodyFatPct != null);
+    final viscRef = firstWhereMatch((b) => b.visceralFatLevel != null);
+    final scoreRef = firstWhereMatch((b) => b.inBodyScore != null);
+
+    double? effectiveSmm = newest.skeletalMuscleMass;
+    if (effectiveSmm == null && smmRef != null) {
+      final dw = newest.weight - smmRef.weight;
+      final smmDeltaRatio = newest.weight >= smmRef.weight ? 0.35 : 0.15;
+      effectiveSmm = double.parse(
+        (smmRef.skeletalMuscleMass! + dw * smmDeltaRatio)
+            .clamp(10.0, 90.0)
+            .toStringAsFixed(1),
+      );
+    }
+
+    double? effectiveBf = newest.bodyFatPct;
+    if (effectiveBf == null &&
+        bfRef != null &&
+        bfRef.weight > 0 &&
+        newest.weight > 0) {
+      final dw = newest.weight - bfRef.weight;
+      final fatDeltaRatio = newest.weight >= bfRef.weight ? 0.55 : 0.80;
+      final prevFatKg = bfRef.weight * (bfRef.bodyFatPct! / 100.0);
+      final estFatKg =
+          (prevFatKg + dw * fatDeltaRatio).clamp(2.0, newest.weight * 0.60);
+      effectiveBf = double.parse(
+        ((estFatKg / newest.weight) * 100.0).clamp(4.0, 60.0).toStringAsFixed(1),
+      );
+    }
+
+    return newest.copyWith(
+      skeletalMuscleMass: effectiveSmm,
+      bodyFatPct: effectiveBf,
+      visceralFatLevel: newest.visceralFatLevel ?? viscRef?.visceralFatLevel,
+      inBodyScore: newest.inBodyScore ?? scoreRef?.inBodyScore,
+    );
+  }
 
   Map<String, dynamic> toMap() {
     return {
@@ -38,6 +96,7 @@ class Biometrics {
       'activityFactor': activityFactor,
       'skeletalMuscleMass': skeletalMuscleMass,
       'inBodyScore': inBodyScore,
+      if (note != null && note!.trim().isNotEmpty) 'note': note,
     };
   }
 
@@ -55,6 +114,7 @@ class Biometrics {
       skeletalMuscleMass: (data['skeletalMuscleMass'] as num?)?.toDouble(),
       inBodyScore: (data['inBodyScore'] as num?)?.toInt(),
       inBodyImageUrl: data['inBodyImageUrl'],
+      note: data['note'] as String?,
     );
   }
 
@@ -70,6 +130,7 @@ class Biometrics {
     double? skeletalMuscleMass,
     int? inBodyScore,
     String? inBodyImageUrl,
+    String? note,
   }) {
     return Biometrics(
       id: id ?? this.id,
@@ -83,6 +144,7 @@ class Biometrics {
       skeletalMuscleMass: skeletalMuscleMass ?? this.skeletalMuscleMass,
       inBodyScore: inBodyScore ?? this.inBodyScore,
       inBodyImageUrl: inBodyImageUrl ?? this.inBodyImageUrl,
+      note: note ?? this.note,
     );
   }
 }

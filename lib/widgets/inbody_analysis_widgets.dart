@@ -89,6 +89,7 @@ class InBodyHoloBodyOverviewCard extends StatelessWidget {
   final Biometrics latest;
   final Biometrics? previous;
   final InBodyStatusAssessment assessment;
+  final VoidCallback? onTapWeight;
 
   const InBodyHoloBodyOverviewCard({
     super.key,
@@ -96,6 +97,7 @@ class InBodyHoloBodyOverviewCard extends StatelessWidget {
     required this.latest,
     this.previous,
     required this.assessment,
+    this.onTapWeight,
   });
 
   @override
@@ -285,19 +287,45 @@ class InBodyHoloBodyOverviewCard extends StatelessWidget {
                 Positioned(
                   top: 16,
                   right: 0,
-                  child: IgnorePointer(
-                    child: SizedBox(
-                      width: 98,
-                      child: _buildCornerMetric(
-                        align: CrossAxisAlignment.end,
-                        value: latest.weight.toStringAsFixed(1),
-                        valueColor: AppColors.textPrimary,
-                        label: 'Cân nặng (kg)',
-                        badgeText: weightDeltaText,
-                        badgeColor: weightDeltaColor,
-                      ),
-                    ),
-                  ),
+                  child: onTapWeight != null
+                      ? InkWell(
+                          onTap: onTapWeight,
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            width: 102,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 4, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppColors.accentPrimary.withOpacity(0.08),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color:
+                                    AppColors.accentPrimary.withOpacity(0.30),
+                              ),
+                            ),
+                            child: _buildCornerMetric(
+                              align: CrossAxisAlignment.end,
+                              value: latest.weight.toStringAsFixed(1),
+                              valueColor: AppColors.textPrimary,
+                              label: 'Cân nặng ✎',
+                              badgeText: weightDeltaText,
+                              badgeColor: weightDeltaColor,
+                            ),
+                          ),
+                        )
+                      : IgnorePointer(
+                          child: SizedBox(
+                            width: 98,
+                            child: _buildCornerMetric(
+                              align: CrossAxisAlignment.end,
+                              value: latest.weight.toStringAsFixed(1),
+                              valueColor: AppColors.textPrimary,
+                              label: 'Cân nặng (kg)',
+                              badgeText: weightDeltaText,
+                              badgeColor: weightDeltaColor,
+                            ),
+                          ),
+                        ),
                 ),
                 Positioned(
                   bottom: 24,

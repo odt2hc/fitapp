@@ -43,6 +43,7 @@ class _ClientHubScreenState extends State<ClientHubScreen> {
   late final Set<int> _loadedTabs;
   Stream<List<Client>>? _clientsStream;
   StreamSubscription<String>? _sessionsSub;
+  StreamSubscription<String>? _biometricsSub;
   String? _ptId;
 
   @override
@@ -55,6 +56,9 @@ class _ClientHubScreenState extends State<ClientHubScreen> {
       final firestore = Provider.of<FirestoreService>(context, listen: false);
       _sessionsSub = firestore.sessionsChangeStream.listen((_) {
         if (mounted) setState(() {});
+      });
+      _biometricsSub = firestore.biometricsChangeStream.listen((id) {
+        if (id == widget.client.id && mounted) setState(() {});
       });
 
       // Tự động Prefetch ngầm toàn bộ dữ liệu & pre-warm các tab để chuyển tab tức thì 0ms
@@ -76,6 +80,7 @@ class _ClientHubScreenState extends State<ClientHubScreen> {
   @override
   void dispose() {
     _sessionsSub?.cancel();
+    _biometricsSub?.cancel();
     super.dispose();
   }
 

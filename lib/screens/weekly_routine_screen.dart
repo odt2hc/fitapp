@@ -3914,6 +3914,7 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
     final allClientHistory =
         firestore.getCachedClientSessions(widget.client.id, widget.programId);
     final latestBio = firestore.getLatestBiometrics(widget.client.id);
+    final bioHistory = firestore.getCachedBiometricsHistory(widget.client.id);
 
     showModalBottomSheet(
       context: context,
@@ -3942,6 +3943,7 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                   recentProgramSessions: programSessions,
                   client: _currentClient,
                   latestBiometrics: latestBio,
+                  biometricsHistory: bioHistory,
                   initialTabIndex: initialTabIndex,
                   initialComboFilter: initialComboFilter,
                   onExerciseSelected: (exercise) {
@@ -3953,6 +3955,7 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                       historySessions: allClientHistory,
                       client: _currentClient,
                       latestBiometrics: latestBio,
+                      biometricsHistory: bioHistory,
                       excludeSessionId: session.id,
                     );
                     setModalState(() {
@@ -3994,6 +3997,7 @@ class _WeeklyRoutineScreenState extends State<WeeklyRoutineScreen> {
                           historySessions: allClientHistory,
                           client: _currentClient,
                           latestBiometrics: latestBio,
+                          biometricsHistory: bioHistory,
                           excludeSessionId: session.id,
                         );
                         currentExercises.add(

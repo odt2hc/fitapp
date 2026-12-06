@@ -20,6 +20,7 @@ class ExercisePickerModal extends StatefulWidget {
   final List<WorkoutSession> recentProgramSessions;
   final Client? client;
   final Biometrics? latestBiometrics;
+  final List<Biometrics> biometricsHistory;
   final int? initialTabIndex;
   final ComboCategory initialComboFilter;
   final bool isSwapMode;
@@ -33,6 +34,7 @@ class ExercisePickerModal extends StatefulWidget {
     this.recentProgramSessions = const [],
     this.client,
     this.latestBiometrics,
+    this.biometricsHistory = const [],
     this.initialTabIndex,
     this.initialComboFilter = ComboCategory.all,
     this.isSwapMode = false,
@@ -215,6 +217,7 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
                     historySessions: widget.recentProgramSessions,
                     client: widget.client,
                     latestBiometrics: widget.latestBiometrics,
+                    biometricsHistory: widget.biometricsHistory,
                     excludeSessionId: widget.currentSession?.id,
                   );
 
@@ -553,6 +556,7 @@ class _ExercisePickerModalState extends State<ExercisePickerModal> {
           historySessions: const [],
           client: widget.client,
           latestBiometrics: widget.latestBiometrics,
+          biometricsHistory: widget.biometricsHistory,
         );
   }
 

@@ -36,6 +36,7 @@ class FirestoreService {
   static final Map<String, String> _sessionToClientId = {};
   static final StreamController<List<Client>> _clientsController = StreamController<List<Client>>.broadcast();
   static final StreamController<String> _biometricsChangeController = StreamController<String>.broadcast();
+  Stream<String> get biometricsChangeStream => _biometricsChangeController.stream;
   static final StreamController<String> _mealPlanChangeController = StreamController<String>.broadcast();
   Stream<String> get mealPlanChangeStream => _mealPlanChangeController.stream;
 
@@ -272,8 +273,10 @@ class FirestoreService {
   }
 
   Future<void> addBiometrics(String clientId, Biometrics biometrics) async {
-    _cachedBiometrics.putIfAbsent(clientId, () => []);
-    _cachedBiometrics[clientId]!.insert(0, biometrics);
+    final list = _cachedBiometrics.putIfAbsent(clientId, () => []);
+    list.removeWhere((b) => b.id == biometrics.id);
+    list.add(biometrics);
+    list.sort((a, b) => b.date.compareTo(a.date));
     _notifyBiometricsUpdated(clientId);
 
     try {
@@ -285,6 +288,38 @@ class FirestoreService {
           .set(biometrics.toMap());
     } catch (e) {
       print('Lưu Biometrics Firestore notice: $e');
+    }
+
+    if (list.isNotEmpty) {
+      await updateClientWeight(clientId, list.first.weight);
+    }
+  }
+
+  /// Cập nhật một bản ghi cân nặng / InBody đã có và đồng bộ cân nặng mới nhất lên Client
+  Future<void> updateBiometrics(String clientId, Biometrics biometrics) async {
+    final list = _cachedBiometrics.putIfAbsent(clientId, () => []);
+    final idx = list.indexWhere((b) => b.id == biometrics.id);
+    if (idx != -1) {
+      list[idx] = biometrics;
+    } else {
+      list.add(biometrics);
+    }
+    list.sort((a, b) => b.date.compareTo(a.date));
+    _notifyBiometricsUpdated(clientId);
+
+    try {
+      await _db
+          .collection('clients')
+          .doc(clientId)
+          .collection('biometrics')
+          .doc(biometrics.id)
+          .set(biometrics.toMap());
+    } catch (e) {
+      print('Cập nhật Biometrics Firestore notice: $e');
+    }
+
+    if (list.isNotEmpty) {
+      await updateClientWeight(clientId, list.first.weight);
     }
   }
 
@@ -319,11 +354,16 @@ class FirestoreService {
     }
   }
 
-  /// Xoá bản ghi đo InBody
+  /// Xoá bản ghi đo InBody và đồng bộ lại cân nặng mới nhất nếu còn bản ghi
   Future<void> deleteBiometrics(String clientId, String bioId) async {
     if (_cachedBiometrics.containsKey(clientId)) {
-      _cachedBiometrics[clientId]!.removeWhere((b) => b.id == bioId);
+      final list = _cachedBiometrics[clientId]!;
+      list.removeWhere((b) => b.id == bioId);
+      list.sort((a, b) => b.date.compareTo(a.date));
       _notifyBiometricsUpdated(clientId);
+      if (list.isNotEmpty) {
+        await updateClientWeight(clientId, list.first.weight);
+      }
     }
     try {
       await _db
@@ -335,6 +375,13 @@ class FirestoreService {
     } catch (e) {
       print('Delete biometrics notice: $e');
     }
+  }
+
+  /// Lấy toàn bộ lịch sử cân nặng / InBody đã cache (mới nhất trước)
+  List<Biometrics> getCachedBiometricsHistory(String clientId) {
+    final list = _cachedBiometrics[clientId];
+    if (list == null || list.isEmpty) return const [];
+    return List<Biometrics>.from(list)..sort((a, b) => b.date.compareTo(a.date));
   }
 
   /// Lấy số đo InBody mới nhất của học viên từ cache

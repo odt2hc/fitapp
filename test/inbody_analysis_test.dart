@@ -1,9 +1,13 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fitapp/core/constants/app_theme.dart';
+import 'package:fitapp/core/utils/biomechanical_load_standards.dart';
 import 'package:fitapp/core/utils/inbody_analyzer.dart';
 import 'package:fitapp/models/biometrics.dart';
 import 'package:fitapp/models/client.dart';
+import 'package:fitapp/models/workout_session.dart';
+import 'package:fitapp/screens/biometrics_dashboard_screen.dart';
 import 'package:fitapp/services/inbody_ocr_service.dart';
 import 'package:fitapp/widgets/body_3d_viewer.dart';
 import 'package:fitapp/widgets/inbody_analysis_widgets.dart';
@@ -585,5 +589,113 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+  });
+
+  group('Weight History & Trajectory-Calibrated Load Tests', () {
+    test('Biometrics.compositeFromHistory carries forward SMM/BF & analyzes trajectory velocity', () {
+      final scan = _makeBio(
+        id: 'scan1',
+        date: DateTime(2026, 11, 1),
+        weight: 60.0,
+        skeletalMuscleMass: 27.0,
+        bodyFatPct: 16.0,
+        visceralFatLevel: 4,
+        inBodyScore: 76,
+      );
+      final quickWeigh = Biometrics(
+        id: 'w2',
+        date: DateTime(2026, 11, 22),
+        weight: 64.0,
+        bmr: 1620,
+        tdee: 2510,
+        note: 'Cân sáng sau 3 tuần tăng cơ',
+      );
+
+      final composite = Biometrics.compositeFromHistory([quickWeigh, scan]);
+      expect(composite.weight, 64.0);
+      expect(composite.skeletalMuscleMass, isNotNull);
+      expect(composite.skeletalMuscleMass!, greaterThan(27.0));
+      expect(composite.bodyFatPct, isNotNull);
+      expect(composite.inBodyScore, 76);
+
+      final trajectory = BiomechanicalLoadStandards.analyzeWeightTrajectory(
+        biometricsHistory: [quickWeigh, scan],
+        client: _makeClient(weight: 64.0),
+      );
+      expect(trajectory.entriesCount, 2);
+      expect(trajectory.recentDeltaKg, 4.0);
+      expect(trajectory.totalDeltaKg, 4.0);
+      expect(trajectory.weeklyVelocityKg, greaterThan(0.5));
+    });
+
+    testWidgets('BiometricsDashboardScreen shows weight tracker, history deltas, quick weight sheet & readOnly lock at 360x800', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final client = _makeClient(height: 174, weight: 71.5);
+      final oldScan = _makeBio(
+        id: 'b1',
+        date: DateTime(2026, 11, 1),
+        weight: 69.5,
+        skeletalMuscleMass: 32.0,
+        bodyFatPct: 17.0,
+        visceralFatLevel: 5,
+        inBodyScore: 75,
+      );
+      final quickCheckin = Biometrics(
+        id: 'b2',
+        date: DateTime(2026, 12, 1),
+        weight: 71.5,
+        bmr: 1680,
+        tdee: 2600,
+        note: 'Cân sáng nay',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: BiometricsDashboardScreen(
+            client: client,
+            overrideBiometrics: [quickCheckin, oldScan],
+            overrideSessions: const <WorkoutSession>[],
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('THEO DÕI CÂN NẶNG & MỨC TẠ GỢI Ý'), findsOneWidget);
+      expect(find.text('CẬP NHẬT CÂN NẶNG'), findsOneWidget);
+      expect(find.text('+2.0 kg'), findsOneWidget);
+      expect(find.text('Mốc đầu'), findsOneWidget);
+      expect(find.textContaining('Ghi chú: Cân sáng nay'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('CẬP NHẬT CÂN NẶNG'));
+      await tester.tap(find.text('CẬP NHẬT CÂN NẶNG'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('CẬP NHẬT CÂN NẶNG TRONG INBODY'), findsOneWidget);
+      expect(find.text('MỨC TẠ GỢI Ý THEO CÂN NẶNG MỚI'), findsOneWidget);
+
+      // Verify readOnly hides all mutation buttons
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: BiometricsDashboardScreen(
+            client: client,
+            readOnly: true,
+            overrideBiometrics: [quickCheckin, oldScan],
+            overrideSessions: const <WorkoutSession>[],
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('CẬP NHẬT CÂN NẶNG'), findsNothing);
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+      expect(find.byIcon(Icons.delete_outline), findsNothing);
+    });
   });
 }

@@ -51,6 +51,46 @@ enum LoadSafetyZone {
   injuryRiskZone,
 }
 
+/// Xu hướng biến động cân nặng từ lịch sử InBody / Cân nặng.
+enum WeightTrendPhase {
+  stable,
+  leanGain,
+  rapidBulk,
+  steadyCut,
+  rapidCut,
+}
+
+/// Tóm tắt quỹ đạo cân nặng & hệ số điều tiết mức tạ khuyến nghị.
+class WeightTrajectorySummary {
+  final double latestWeightKg;
+  final double? previousWeightKg;
+  final double? baselineWeightKg;
+  final double recentDeltaKg;
+  final double totalDeltaKg;
+  final double weeklyVelocityKg;
+  final int entriesCount;
+  final WeightTrendPhase phase;
+  final double trendLoadFactor;
+  final double trendCeilingFactor;
+  final double progressionMaxRpe;
+  final String summaryVi;
+
+  const WeightTrajectorySummary({
+    required this.latestWeightKg,
+    this.previousWeightKg,
+    this.baselineWeightKg,
+    required this.recentDeltaKg,
+    required this.totalDeltaKg,
+    required this.weeklyVelocityKg,
+    required this.entriesCount,
+    required this.phase,
+    required this.trendLoadFactor,
+    required this.trendCeilingFactor,
+    required this.progressionMaxRpe,
+    required this.summaryVi,
+  });
+}
+
 /// Hồ sơ sức tải cơ học ước tính dựa trên nhân trắc học & InBody của học viên.
 class BodyCapacityProfile {
   final double actualWeightKg;
@@ -67,6 +107,7 @@ class BodyCapacityProfile {
   final double experienceCeilingFactor;
   final bool hasInjuryCaution;
   final bool hasExplicitClientData;
+  final WeightTrajectorySummary? weightTrajectory;
   final String profileSummaryVi;
 
   const BodyCapacityProfile({
@@ -84,6 +125,7 @@ class BodyCapacityProfile {
     required this.experienceCeilingFactor,
     required this.hasInjuryCaution,
     required this.hasExplicitClientData,
+    this.weightTrajectory,
     required this.profileSummaryVi,
   });
 }
@@ -308,14 +350,215 @@ class BiomechanicalLoadStandards {
     return ExerciseOverloadRole.secondaryCompound;
   }
 
-  /// Giải mã năng lực chịu tải hiệu dụng dựa trên cân nặng, chiều cao, InBody (SMM, % mỡ), tuổi & ghi chú chấn thương.
+  static double _round1(double v) => (v * 10).roundToDouble() / 10;
+
+  static String _fmtSignedKg(double val) {
+    final r = _round1(val);
+    final sign = r > 0 ? '+' : '';
+    final str = r % 1 == 0 ? r.toInt().toString() : r.toStringAsFixed(1);
+    return '$sign$str kg';
+  }
+
+  /// Phân tích xu hướng thay đổi cân nặng từ chuỗi lịch sử đo InBody / Cân nặng.
+  static WeightTrajectorySummary analyzeWeightTrajectory({
+    List<Biometrics>? biometricsHistory,
+    Biometrics? latestBiometrics,
+    Client? client,
+    double? fallbackWeightKg,
+  }) {
+    final rawValid = <Biometrics>[];
+    if (biometricsHistory != null) {
+      for (final b in biometricsHistory) {
+        if (b.weight >= 25 && b.weight <= 250) {
+          rawValid.add(b);
+        }
+      }
+    }
+    if (rawValid.isEmpty &&
+        latestBiometrics != null &&
+        latestBiometrics.weight >= 25 &&
+        latestBiometrics.weight <= 250) {
+      rawValid.add(latestBiometrics);
+    }
+
+    rawValid.sort((a, b) => a.date.compareTo(b.date));
+
+    final bool isMale = client?.isMale ?? true;
+    final double latestWeightKg;
+    if (rawValid.isNotEmpty) {
+      latestWeightKg = rawValid.last.weight;
+    } else if (client?.weight != null &&
+        client!.weight! >= 25 &&
+        client.weight! <= 250) {
+      latestWeightKg = client.weight!;
+    } else if (fallbackWeightKg != null &&
+        fallbackWeightKg >= 25 &&
+        fallbackWeightKg <= 250) {
+      latestWeightKg = fallbackWeightKg;
+    } else {
+      latestWeightKg = isMale ? 68.0 : 54.0;
+    }
+
+    final double? previousWeightKg =
+        rawValid.length >= 2 ? rawValid[rawValid.length - 2].weight : null;
+    final double? baselineWeightKg =
+        rawValid.isNotEmpty ? rawValid.first.weight : null;
+    final double recentDeltaKg = previousWeightKg != null
+        ? _round1(latestWeightKg - previousWeightKg)
+        : 0.0;
+    final double totalDeltaKg = baselineWeightKg != null
+        ? _round1(latestWeightKg - baselineWeightKg)
+        : 0.0;
+
+    double weeklyVelocityKg = 0.0;
+    if (rawValid.length >= 2) {
+      final latestEntry = rawValid.last;
+      final latestUtc = DateTime.utc(
+          latestEntry.date.year, latestEntry.date.month, latestEntry.date.day);
+
+      Biometrics ref = rawValid[rawValid.length - 2];
+      for (final candidate in rawValid) {
+        if (identical(candidate, latestEntry)) continue;
+        final candUtc = DateTime.utc(
+            candidate.date.year, candidate.date.month, candidate.date.day);
+        final days = latestUtc.difference(candUtc).inDays;
+        if (days >= 7 && days <= 35) {
+          ref = candidate;
+          break;
+        }
+      }
+
+      final refUtc =
+          DateTime.utc(ref.date.year, ref.date.month, ref.date.day);
+      final diffDays = latestUtc.difference(refUtc).inDays.abs();
+      final dw = latestEntry.weight - ref.weight;
+      if (diffDays == 0) {
+        weeklyVelocityKg = 0.0;
+      } else if (diffDays < 4) {
+        weeklyVelocityKg = dw * (diffDays / 7.0);
+      } else {
+        weeklyVelocityKg = (dw / diffDays) * 7.0;
+      }
+      weeklyVelocityKg = double.parse(weeklyVelocityKg.toStringAsFixed(2));
+    }
+
+    final double pctFromPrev = (previousWeightKg != null && previousWeightKg > 0)
+        ? ((latestWeightKg - previousWeightKg) / previousWeightKg) * 100.0
+        : 0.0;
+
+    final WeightTrendPhase phase;
+    final double trendLoadFactor;
+    final double trendCeilingFactor;
+    final double progressionMaxRpe;
+    final String summaryVi;
+
+    if (rawValid.length >= 2 &&
+        (weeklyVelocityKg <= -0.65 || pctFromPrev <= -4.0)) {
+      phase = WeightTrendPhase.rapidCut;
+      trendLoadFactor = 0.96;
+      trendCeilingFactor = 0.94;
+      progressionMaxRpe = 7.0;
+      summaryVi =
+          'Giảm cân nhanh (${_fmtSignedKg(recentDeltaKg)}) • Giữ tạ bảo vệ khớp';
+    } else if (rawValid.length >= 2 && weeklyVelocityKg <= -0.18) {
+      phase = WeightTrendPhase.steadyCut;
+      trendLoadFactor = 0.99;
+      trendCeilingFactor = 0.98;
+      progressionMaxRpe = 7.2;
+      summaryVi = 'Giảm cân kiểm soát (${_fmtSignedKg(totalDeltaKg)})';
+    } else if (rawValid.length >= 2 && weeklyVelocityKg >= 0.65) {
+      phase = WeightTrendPhase.rapidBulk;
+      trendLoadFactor = 1.00;
+      trendCeilingFactor = 1.00;
+      progressionMaxRpe = 7.5;
+      summaryVi =
+          'Tăng cân nhanh (${_fmtSignedKg(recentDeltaKg)}) • Kiểm soát tải khớp';
+    } else if (rawValid.length >= 2 && weeklyVelocityKg >= 0.12) {
+      phase = WeightTrendPhase.leanGain;
+      trendLoadFactor = 1.02;
+      trendCeilingFactor = 1.03;
+      progressionMaxRpe = 7.5;
+      summaryVi =
+          'Tăng cân ổn định (${_fmtSignedKg(totalDeltaKg)}) • Thuận lợi tăng tải';
+    } else {
+      phase = WeightTrendPhase.stable;
+      trendLoadFactor = 1.00;
+      trendCeilingFactor = 1.00;
+      progressionMaxRpe = 7.5;
+      summaryVi = rawValid.length >= 2
+          ? 'Cân nặng ổn định (${_fmtKg(latestWeightKg)})'
+          : 'Mốc cân nặng ${_fmtKg(latestWeightKg)}';
+    }
+
+    return WeightTrajectorySummary(
+      latestWeightKg: latestWeightKg,
+      previousWeightKg: previousWeightKg,
+      baselineWeightKg: baselineWeightKg,
+      recentDeltaKg: recentDeltaKg,
+      totalDeltaKg: totalDeltaKg,
+      weeklyVelocityKg: weeklyVelocityKg,
+      entriesCount: rawValid.length,
+      phase: phase,
+      trendLoadFactor: trendLoadFactor,
+      trendCeilingFactor: trendCeilingFactor,
+      progressionMaxRpe: progressionMaxRpe,
+      summaryVi: summaryVi,
+    );
+  }
+
+  /// Tra cứu cân nặng cơ thể của học viên tại thời điểm diễn ra một buổi tập trong lịch sử.
+  static double resolveWeightAtDate({
+    DateTime? date,
+    List<Biometrics>? biometricsHistory,
+    required double fallbackWeightKg,
+  }) {
+    if (date == null ||
+        biometricsHistory == null ||
+        biometricsHistory.isEmpty) {
+      return fallbackWeightKg;
+    }
+
+    final valid = biometricsHistory
+        .where((b) => b.weight >= 25 && b.weight <= 250)
+        .toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+    if (valid.isEmpty) return fallbackWeightKg;
+
+    final cutoff = date.add(const Duration(hours: 12));
+    Biometrics? matched;
+    for (final entry in valid) {
+      if (!entry.date.isAfter(cutoff)) {
+        matched = entry;
+      } else {
+        break;
+      }
+    }
+    return matched?.weight ?? valid.first.weight;
+  }
+
+  /// Giải mã năng lực chịu tải hiệu dụng dựa trên cân nặng, lịch sử cân nặng, InBody (SMM, % mỡ), tuổi & ghi chú chấn thương.
   static BodyCapacityProfile resolveBodyProfile({
     Client? client,
     Biometrics? latestBiometrics,
+    List<Biometrics>? biometricsHistory,
     double? fallbackWeightKg,
   }) {
+    final bool hasHistory =
+        biometricsHistory != null && biometricsHistory.isNotEmpty;
+    final Biometrics? effectiveBio = hasHistory
+        ? Biometrics.compositeFromHistory(biometricsHistory)
+        : latestBiometrics;
+
+    final trajectory = analyzeWeightTrajectory(
+      biometricsHistory: biometricsHistory,
+      latestBiometrics: effectiveBio,
+      client: client,
+      fallbackWeightKg: fallbackWeightKg,
+    );
+
     final bool hasExplicitClientData = client != null ||
-        latestBiometrics != null ||
+        effectiveBio != null ||
+        hasHistory ||
         (fallbackWeightKg != null && fallbackWeightKg > 30);
     final bool isMale = client?.isMale ?? true;
 
@@ -335,10 +578,10 @@ class BiomechanicalLoadStandards {
         heightM * heightM * (isMale ? 24.0 : 21.5);
 
     double actualWeightKg;
-    if (latestBiometrics != null &&
-        latestBiometrics.weight >= 30 &&
-        latestBiometrics.weight <= 250) {
-      actualWeightKg = latestBiometrics.weight;
+    if (effectiveBio != null &&
+        effectiveBio.weight >= 30 &&
+        effectiveBio.weight <= 250) {
+      actualWeightKg = effectiveBio.weight;
     } else if (client?.weight != null &&
         client!.weight! >= 30 &&
         client.weight! <= 250) {
@@ -355,7 +598,7 @@ class BiomechanicalLoadStandards {
 
     // Khối lượng cơ học hiệu dụng (chiết khấu mỡ thừa khi % mỡ cao hoặc BMI cao)
     final double refBf = isMale ? 16.0 : 24.0;
-    final double? rawBf = latestBiometrics?.bodyFatPct;
+    final double? rawBf = effectiveBio?.bodyFatPct;
     final double? validBf =
         (rawBf != null && rawBf >= 4.0 && rawBf <= 60.0) ? rawBf : null;
 
@@ -380,7 +623,7 @@ class BiomechanicalLoadStandards {
       }
     }
 
-    final double? rawSmm = latestBiometrics?.skeletalMuscleMass;
+    final double? rawSmm = effectiveBio?.skeletalMuscleMass;
     final double? validSmm =
         (rawSmm != null && rawSmm > 10.0 && rawSmm <= 90.0) ? rawSmm : null;
     if (validSmm != null) {
@@ -437,6 +680,7 @@ class BiomechanicalLoadStandards {
       experienceCeilingFactor: experienceCeilingFactor,
       hasInjuryCaution: hasInjuryCaution,
       hasExplicitClientData: hasExplicitClientData,
+      weightTrajectory: trajectory,
       profileSummaryVi: tags.join(' • '),
     );
   }
@@ -450,6 +694,7 @@ class BiomechanicalLoadStandards {
     double currentWorkingKg = 0.0,
     Client? client,
     Biometrics? latestBiometrics,
+    List<Biometrics>? biometricsHistory,
     double? fallbackWeightKg,
   }) {
     final role = classifyRole(
@@ -461,6 +706,7 @@ class BiomechanicalLoadStandards {
     final body = resolveBodyProfile(
       client: client,
       latestBiometrics: latestBiometrics,
+      biometricsHistory: biometricsHistory,
       fallbackWeightKg: fallbackWeightKg,
     );
 
@@ -495,19 +741,28 @@ class BiomechanicalLoadStandards {
     final double genderFactor = body.isMale ? 1.0 : spec.femaleRatio;
     final double baseScale =
         body.effectiveMassKg * genderFactor * body.ageFactor * body.injuryFactor;
+    final double trendLoad = body.weightTrajectory?.trendLoadFactor ?? 1.0;
+    final double trendCeiling =
+        body.weightTrajectory?.trendCeilingFactor ?? 1.0;
 
     final double starterStep =
         (baseScale * spec.starterMult) >= 20.0 ? 2.5 : 1.0;
     final double starterWorkingKg = _roundToStep(
-      baseScale * spec.starterMult * body.experienceStarterFactor,
+      baseScale * spec.starterMult * body.experienceStarterFactor * trendLoad,
       starterStep,
     );
     final double optimalWorkingMaxKg = _roundToStep(
-      baseScale * spec.optimalMaxMult * body.experienceCeilingFactor,
+      baseScale *
+          spec.optimalMaxMult *
+          body.experienceCeilingFactor *
+          trendCeiling,
       spec.minStepKg,
     );
     double injuryRiskCeilingKg = _roundToStep(
-      baseScale * spec.ceilingMult * body.experienceCeilingFactor,
+      baseScale *
+          spec.ceilingMult *
+          body.experienceCeilingFactor *
+          trendCeiling,
       spec.minStepKg,
     );
     if (injuryRiskCeilingKg < optimalWorkingMaxKg + spec.minStepKg) {

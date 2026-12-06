@@ -351,6 +351,123 @@ void main() {
       expect(isoProfile.suggestedWeightKg, 8.0);
       expect(isoProfile.suggestedReps, 13);
     });
+
+    test('Allometrically adjusts & regulates recommended weights from weight change history', () {
+      // Case A: Client lost significant weight (82kg -> 71kg rapidly over 4 weeks)
+      final cutClient = _client(weight: 71, gender: 'Nam');
+      final bio82 = Biometrics(
+        id: 'bw_82',
+        date: DateTime(2026, 11, 1),
+        weight: 82.0,
+        bodyFatPct: 22.0,
+        skeletalMuscleMass: 33.5,
+        bmr: 1760,
+        tdee: 2700,
+      );
+      final bio71 = Biometrics(
+        id: 'bw_71',
+        date: DateTime(2026, 12, 1),
+        weight: 71.0,
+        bmr: 1640,
+        tdee: 2540,
+      );
+
+      final squatAt82 = WorkoutSession(
+        id: 's_at_82',
+        weekNumber: 1,
+        sessionNumber: 1,
+        dayOfWeek: 'T2',
+        status: SessionStatus.completed,
+        startTime: DateTime(2026, 11, 2),
+        exercises: [
+          WorkoutExercise(
+            exerciseId: 'sq1',
+            exerciseName: 'High Bar Deep Squat',
+            primaryMuscle: 'Chân',
+            sets: [
+              WorkoutSet(
+                setNumber: 1,
+                weightKg: 90.0,
+                reps: 8,
+                rpe: '@7.5',
+                isCompleted: true,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final cutProfile = ExerciseWeightAdvisor.suggestForExercise(
+        exerciseName: 'High Bar Deep Squat',
+        primaryMuscle: 'Chân',
+        equipment: 'Barbell',
+        category: 'Compound',
+        historySessions: [squatAt82],
+        client: cutClient,
+        biometricsHistory: [bio71, bio82],
+      );
+      // With 82 -> 71kg rapid drop (-11kg, -2.5kg/wk): allometric scales down (< 90kg) & progression is restrained
+      expect(cutProfile.currentBodyWeightKg, 71.0);
+      expect(cutProfile.weightDeltaSinceLastSessionKg, -11.0);
+      expect(cutProfile.suggestedWeightKg, lessThan(90.0));
+
+      // Case B: Client gained lean weight (60kg -> 67kg) after initial InBody scan
+      final gainClient = _client(weight: 67, gender: 'Nam');
+      final bio60 = Biometrics(
+        id: 'bw_60',
+        date: DateTime(2026, 10, 15),
+        weight: 60.0,
+        bodyFatPct: 14.0,
+        skeletalMuscleMass: 27.5,
+        bmr: 1520,
+        tdee: 2350,
+      );
+      final bio67 = Biometrics(
+        id: 'bw_67',
+        date: DateTime(2026, 12, 1),
+        weight: 67.0,
+        bmr: 1620,
+        tdee: 2510,
+      );
+
+      final squatAt60 = WorkoutSession(
+        id: 's_at_60',
+        weekNumber: 1,
+        sessionNumber: 1,
+        dayOfWeek: 'T2',
+        status: SessionStatus.completed,
+        startTime: DateTime(2026, 10, 16),
+        exercises: [
+          WorkoutExercise(
+            exerciseId: 'sq2',
+            exerciseName: 'High Bar Deep Squat',
+            primaryMuscle: 'Chân',
+            sets: [
+              WorkoutSet(
+                setNumber: 1,
+                weightKg: 60.0,
+                reps: 8,
+                rpe: '@8',
+                isCompleted: true,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final gainProfile = ExerciseWeightAdvisor.suggestForExercise(
+        exerciseName: 'High Bar Deep Squat',
+        primaryMuscle: 'Chân',
+        equipment: 'Barbell',
+        category: 'Compound',
+        historySessions: [squatAt60],
+        client: gainClient,
+        biometricsHistory: [bio67, bio60],
+      );
+      expect(gainProfile.currentBodyWeightKg, 67.0);
+      expect(gainProfile.weightDeltaSinceLastSessionKg, 7.0);
+      expect(gainProfile.suggestedWeightKg, greaterThan(60.0));
+    });
   });
 
   group('ExerciseCardWidget Smart Weight UI Tests (360x800)', () {

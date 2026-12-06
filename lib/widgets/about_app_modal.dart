@@ -424,6 +424,12 @@ class _AboutAppModalState extends State<AboutAppModal> with SingleTickerProvider
   Widget _buildWhatsNewTab() {
     const updates = [
       _UpdateItem(
+        tag: 'INBODY + TẠ',
+        tagColor: AppColors.accentPrimary,
+        title: 'Cập nhật Cân nặng InBody, Lịch sử Biến động & Gợi ý Tạ theo Cân nặng',
+        desc: 'Cập nhật cân nặng nhanh 1 chạm ngay trong tab InBody, lưu lịch sử biến động (+/- kg) qua từng lần cân và tự động quy đổi mức tạ gợi ý & trần an toàn theo sự thay đổi cân nặng.',
+      ),
+      _UpdateItem(
         tag: 'AUTO WEB',
         tagColor: Color(0xFF38BDF8),
         title: 'Tự động Cập nhật Phiên bản Web (Không cần kiểm tra thủ công)',

@@ -208,6 +208,7 @@ class SharedProfileBundle {
       skeletalMuscleMass: (data['skeletalMuscleMass'] as num?)?.toDouble(),
       inBodyScore: (data['inBodyScore'] as num?)?.toInt(),
       inBodyImageUrl: data['inBodyImageUrl'] as String?,
+      note: data['note'] as String?,
     );
   }
 }

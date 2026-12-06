@@ -469,6 +469,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
     final allHistory = firestore
         .getCachedClientSessions(widget.client.id, widget.programId);
     final latestBio = firestore.getLatestBiometrics(widget.client.id);
+    final bioHistory = firestore.getCachedBiometricsHistory(widget.client.id);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -479,6 +480,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
         recentProgramSessions: recentSessions,
         client: widget.client,
         latestBiometrics: latestBio,
+        biometricsHistory: bioHistory,
         isSwapMode: true,
         onExerciseSelected: (Exercise newEx) {
           final weightProfile = ExerciseWeightAdvisor.suggestForExercise(
@@ -489,6 +491,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
             historySessions: allHistory,
             client: widget.client,
             latestBiometrics: latestBio,
+            biometricsHistory: bioHistory,
             excludeSessionId: _session.id,
           );
           final updatedSets = currentEx.sets.map((s) {
@@ -533,6 +536,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
     final allHistory =
         firestore.getCachedClientSessions(widget.client.id, widget.programId);
     final latestBio = firestore.getLatestBiometrics(widget.client.id);
+    final bioHistory = firestore.getCachedBiometricsHistory(widget.client.id);
     final existingIds = _session.exercises.map((e) => e.exerciseId).where((id) => id.isNotEmpty).toSet();
     final existingKeys = _session.exercises
         .map((e) => WorkoutRecommendationEngine.canonicalKey(e.exerciseName))
@@ -556,6 +560,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
           historySessions: allHistory,
           client: widget.client,
           latestBiometrics: latestBio,
+          biometricsHistory: bioHistory,
           excludeSessionId: _session.id,
         );
         _session.exercises.add(
@@ -602,6 +607,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
     final allHistory = firestore
         .getCachedClientSessions(widget.client.id, widget.programId);
     final latestBio = firestore.getLatestBiometrics(widget.client.id);
+    final bioHistory = firestore.getCachedBiometricsHistory(widget.client.id);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -612,6 +618,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
         recentProgramSessions: recentSessions,
         client: widget.client,
         latestBiometrics: latestBio,
+        biometricsHistory: bioHistory,
         initialTabIndex: initialTabIndex,
         initialComboFilter: initialComboFilter,
         onComboSelected: _addComboExercises,
@@ -624,6 +631,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
             historySessions: allHistory,
             client: widget.client,
             latestBiometrics: latestBio,
+            biometricsHistory: bioHistory,
             excludeSessionId: _session.id,
           );
           setState(() {
@@ -1112,12 +1120,15 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                             widget.client.id, widget.programId);
                         final latestBio =
                             firestore.getLatestBiometrics(widget.client.id);
+                        final bioHistory =
+                            firestore.getCachedBiometricsHistory(widget.client.id);
                         weightProfile = ExerciseWeightAdvisor.suggestForExercise(
                           exerciseName: ex.exerciseName,
                           primaryMuscle: ex.primaryMuscle,
                           historySessions: allHistory,
                           client: widget.client,
                           latestBiometrics: latestBio,
+                          biometricsHistory: bioHistory,
                           excludeSessionId: _session.id,
                         );
                       }

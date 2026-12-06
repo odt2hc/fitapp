@@ -114,10 +114,10 @@ class AppUpdateService {
         buildNumber: AppVersion.buildNumber,
         releaseDate: AppVersion.releaseDate,
         releaseNotes: const [
-          'Tự động Cập nhật Web 100% không cần chạm: bản Web (fitapp-pt.web.app) tự phát hiện bản mới theo thời gian thực, tự xóa cache cũ & tải lại phiên bản mới nhất mà không cần kiểm tra thủ công.',
-          'Chuẩn Cơ sinh học S&C & Nắm bắt Mức Tạ: áp dụng Progressive Overload cho bài đa khớp chủ lực (Squat, RDL, DL...) và Double Progression cho bài cô lập, kèm trần an toàn theo Cân nặng & InBody.',
-          'Chia sẻ Hồ sơ (Profile) Chế độ Chỉ Xem: tạo mã FIT-XXXXXX hoặc link Web (fitapp-pt.web.app/?share=...) để xem giáo án, InBody, dinh dưỡng & tiến độ mà không thể chỉnh sửa dữ liệu.',
-          'Gợi ý bài tập tiếp theo & Combo Thân trên / Thân dưới thông minh kèm Cloud OTA 24/7 HTTPS.',
+          'Cập nhật Cân nặng trong InBody & Lịch sử Biến động: cân nhanh 1 chạm, theo dõi delta +/- kg theo ngày và tự động tinh chỉnh mức tạ khuyến nghị + trần an toàn khi cân nặng thay đổi.',
+          'Tự động Cập nhật Web 100% không cần chạm: bản Web (fitapp-pt.web.app) tự phát hiện bản mới theo thời gian thực, tự xóa cache cũ & tải lại phiên bản mới nhất.',
+          'Chuẩn Cơ sinh học S&C & Nắm bắt Mức Tạ: áp dụng Progressive Overload cho bài đa khớp chủ lực (Squat, RDL, DL...) và Double Progression cho bài cô lập.',
+          'Chia sẻ Hồ sơ (Profile) Chế độ Chỉ Xem (FIT-XXXXXX / link Web) & Gợi ý Combo Thân trên/Dưới.',
         ],
         downloadUrl: chosenUrl,
       );
